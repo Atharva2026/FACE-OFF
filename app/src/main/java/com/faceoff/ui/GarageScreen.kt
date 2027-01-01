@@ -33,6 +33,7 @@ import com.faceoff.replay.RaceStore
 import com.faceoff.voice.LINES
 import com.faceoff.voice.Narrator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
@@ -108,11 +109,16 @@ private fun Model(game: Game) {
     Txt("Commentator", size = 21.sp, bold = true)
     Txt("${game.sound.clipsReady} of ${LINES.size} race calls are ready to play.", size = 15.sp)
     Txt(when (n.state) {
-        Narrator.State.READY -> "${n.modelName} is loaded and writing lines."
+        Narrator.State.READY -> "${n.modelName} is loaded and ready with excuses."
         Narrator.State.LOADING -> "Loading ${n.modelName}. This takes a few seconds."
-        Narrator.State.FAILED -> "${n.modelName} didn't load. Written lines are used instead."
-        Narrator.State.MISSING -> "No language model on this phone yet, so written lines are used. Copy a .litertlm file to ${n.folder?.path}"
+        Narrator.State.FAILED -> "${n.modelName} didn't load. Results show the facts without an excuse."
+        Narrator.State.MISSING -> "No language model on this phone yet, so results show the facts without an excuse. Copy a .litertlm file to ${n.folder?.path}"
     }, size = 15.sp)
+    if (n.state == Narrator.State.READY) {
+        val scope = rememberCoroutineScope(); var line by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
+        TextButton(if (busy) "Thinking" else "Hear an excuse") { if (!busy) scope.launch { busy = true; line = n.excuse(true)?.let { "“$it.”\nMade up in ${n.lastMs} ms." } ?: "Nothing good enough this time."; busy = false } }
+        line?.let { Txt(it, bold = true, size = 15.sp) }
+    }
     if (n.state == Narrator.State.MISSING || n.state == Narrator.State.FAILED) TextButton("Look again") { n.load() }
 }
 
@@ -137,5 +143,5 @@ private fun RealGame(game: Game) {
 }
 
 private fun startReal(context: Context, game: Game) {
-    game.gestures.load(0)?.let { (name, model) -> game.players[0].reset(); game.players[0].movement = name; game.players[0].model = model; RealGameService.start(context) }
+    if (game.recall()) RealGameService.start(context)
 }

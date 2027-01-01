@@ -42,7 +42,7 @@ Run the tests with:
 4. **Rewind:** slow motion over the hurdle you hit, with your own movement drawn below. Drag to scrub.
 5. **Tune:** every setting tried on your race. It never offers one that clears fewer hurdles than yours.
 6. **Rematch:** three hurdles with the setting you accepted.
-7. **Results:** scores, commentary, a 12-second video and the coach.
+7. **Results:** scores, commentary, the loser's excuse from the AI, the real reason from the race log, and a 12-second video.
 8. **Last hurdle:** the hall shouts for about a second without a break, or joins by QR code and taps. Keep the hall quiet while it says "Shh", because that is when it measures the room.
 
 ### Presenter controls
@@ -58,17 +58,29 @@ If the camera fails or a face leaves the frame, the race pauses and offers touch
 
 Each feature has a switch in the **Garage** (top left of the start screen). Turn one off and the rest keeps working. The Garage also shows your test numbers, counted only from real face races saved on that phone.
 
+## Two more things one movement can do
+
+Both are on the start screen, and both have a switch in the Garage.
+
+**Awaaz** speaks for you. Four words light up in turn, and the taught movement says the lit one aloud. It uses the last movement taught in the first seat and the setting auto-tune found for it, so the race doubles as the setup. Words can also be tapped. It has not been tried with anyone who needs it, so don't claim that it helps patients.
+
+**Taala** is a face lock for two people. One person pulls a secret face twice, and it becomes the lock. The other sees only the painted mask doing it and gets three tries to copy it. The match is measured from each person's own relaxed face, so two different faces can be compared. The secret is kept in memory and forgotten when you leave. It is a game, not security. The bar is 68%, set from six real copies by one person that scored 68 to 80%. It has not been tried between two people yet.
+
 ## Things to add
 
 **Recorded commentary.** The phone's own voice reads all the lines until you record them. Put each recording in `app/src/main/assets/clips/` as a WAV named after the line's id, such as `start_1.wav` or `crash_3.wav`, and rebuild. The ids and words are in [Lines.kt](app/src/main/java/com/faceoff/voice/Lines.kt): the name is the call in lower case plus its position in the list.
 
-**The language model.** Without one, the commentator and coach use written lines. To add one, open FaceOff once, then copy a `.litertlm` file to the phone:
+**The language model.** It makes up the losing player's excuse, such as "A parrot stole my samosas". Everything else on the results screen comes from the race log in written lines, because in tests this small model mixed up which player was late. Without a model there is no excuse, and nothing else changes. To add one, open FaceOff once, then copy a `.litertlm` file to the phone:
 
 ```bash
 adb push model.litertlm /sdcard/Android/data/com.faceoff/files/models/
 ```
 
-Then tap **Look again** in the Garage. The app uses the smallest model it finds, and checks each line before showing it. A line that fails is replaced with a written one.
+Then tap **Look again** in the Garage. The app uses the smallest model it finds and checks each excuse before showing it. One that fails is thrown away and asked for again, up to five times in eight seconds. Nobody waits for it: it appears when it's ready.
+
+The one it was tested with is `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm` (347 MB, Apache 2.0) from [litert-community/Qwen3-0.6B-int4](https://huggingface.co/litert-community/Qwen3-0.6B-int4). The file is too big for this repository.
+
+**Hear an excuse** in the Garage makes one on the spot and shows how long it took. Use it before a demo to check that the model is ready.
 
 **Real-game mode.** This lets a taught movement tap a spot in another app, for people who can't tap. Start it from the Garage and switch on FaceOff under Accessibility. If Android says the setting is restricted, open FaceOff's app info, tap the three dots, then **Allow restricted settings**.
 

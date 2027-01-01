@@ -1,0 +1,127 @@
+package com.faceoff.ui
+
+import android.Manifest
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.faceoff.Flag
+import com.faceoff.game.Awaaz
+import com.faceoff.game.Game
+import com.faceoff.game.Screen
+
+private val WORD_PAINT = listOf(Paints.Cobalt, Paints.Vermilion, Paints.Parrot, Paints.Rani)
+
+/** Four painted plates. The bulbs round the lit one go out as its turn runs down; a movement picks it. */
+@Composable
+fun AwaazScreen(game: Game) {
+    var byTouch by remember { mutableStateOf(false) }
+    if (byTouch || !game.awaaz.taught) Board(game, camera = false)
+    else PermissionGate(Manifest.permission.CAMERA, "Turn on the camera", "Awaaz watches for your movement through the front camera. No picture is saved, shown or sent anywhere.",
+        "Use the camera", "Tap the words instead", { byTouch = true }) { Board(game, camera = true) }
+}
+
+@Composable
+private fun Board(game: Game, camera: Boolean) {
+    val a = game.awaaz; val owner = LocalLifecycleOwner.current; val p = game.players[0]
+    val masks = remember { MaskPainter() }
+    var frame by remember { mutableLongStateOf(0L) }
+    var seen by remember { mutableStateOf(false) }; var problem by remember { mutableStateOf<String?>(null) }
+    if (camera) LaunchedEffect(Unit) { game.tracker.start(owner, 1) }
+    LaunchedEffect(Unit) { while (true) withFrameNanos { frame = it; a.tick(); seen = game.faceSeen(0); problem = game.tracker.error } }
+    Backdrop(Paints.Night, lerp(Paints.Night, Paints.Ink, 0.45f), 0.17f, 0.5f) {
+        Row(Modifier.fillMaxSize().safe(), Arrangement.spacedBy(18.dp)) {
+            Column(Modifier.weight(0.3f).fillMaxHeight()) {
+                Sign("Awaaz", size = 40.sp, color = Paints.Marigold)
+                Canvas(Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = if (seen) "Your painted mask" else "No face in view" }) {
+                    frame
+                    val face = if (seen) game.tracker.latest?.seats?.getOrNull(0) else null
+                    val area = Rect(size.width * 0.02f, 0f, size.width * 0.86f, size.height * 0.98f)
+                    with(masks) { if (face != null) mask(face, area, if (a.said != null) Paints.Marigold else Paints.Rani, p.level) else emptyMask(area, Paints.Milk) }
+                    val w = 16.dp.toPx(); val h = size.height * 0.7f; val x = size.width - w - 3.dp.toPx(); val top = size.height * 0.15f
+                    val lv = if (face != null) (p.level / 1.2f).coerceIn(0f, 1f) else 0f; val on = h * (1 - p.settings.on / 1.2f)
+                    drawRect(Paints.Milk, Offset(x, top), Size(w, h)); drawRect(if (p.level >= p.settings.on) Paints.Marigold else Paints.Rani, Offset(x, top + h * (1 - lv)), Size(w, h * lv))
+                    drawRect(Paints.Ink, Offset(x, top), Size(w, h), style = Stroke(3.dp.toPx())); drawLine(Paints.Milk, Offset(x - 8.dp.toPx(), top + on), Offset(x + w, top + on), 3.dp.toPx())
+                }
+                Panel(Modifier.fillMaxWidth(), band = null, pad = 7.dp) {
+                    when {
+                        !a.taught -> { Txt("Teach it one movement", bold = true, size = 16.sp); Txt("Until then, tap a word to say it", size = 14.sp) }
+                        !camera -> Txt("Tap a word to say it", bold = true, size = 16.sp)
+                        problem != null -> Txt(problem!!, bold = true, size = 14.sp)
+                        !seen -> { Txt("Face the phone", bold = true, size = 16.sp); Txt("The lights wait for you", size = 14.sp) }
+                        else -> { Txt(p.movement, bold = true, size = 17.sp, lines = 1); Txt("picks the lit word", size = 14.sp) }
+                    }
+                }
+            }
+            Column(Modifier.weight(0.7f).fillMaxHeight(), Arrangement.spacedBy(12.dp)) {
+                for (row in Awaaz.WORDS.indices.chunked(2)) Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
+                    for (i in row) WordPlate(game, i, Modifier.weight(1f).fillMaxHeight(), scanning = a.taught && camera && seen) { frame }
+                }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    if (a.taught && camera) {
+                        PlateButton("Slower", color = Paints.Cobalt, size = 16.sp, slim = true, enabled = a.pace > 0) { a.pace(a.pace - 1) }
+                        PlateButton("Faster", color = Paints.Cobalt, size = 16.sp, slim = true, enabled = a.pace < Awaaz.PACES.lastIndex) { a.pace(a.pace + 1) }
+                    }
+                    if (game.flags[Flag.LEARN]) PlateButton(if (a.taught) "New movement" else "Teach it", color = if (a.taught) Paints.Peacock else Paints.Rani, size = 16.sp, slim = true) { game.teachToTalk() }
+                    Spacer(Modifier.weight(1f))
+                    PlateButton("Done", color = Paints.Vermilion, size = 16.sp, slim = true) { game.go(Screen.ATTRACT) }
+                }
+            }
+        }
+        SkipCorner(game::skip)
+    }
+}
+
+@Composable
+private fun WordPlate(game: Game, i: Int, modifier: Modifier, scanning: Boolean, frame: () -> Long) {
+    val a = game.awaaz; val art = LocalArt.current; val word = Awaaz.WORDS[i]; val said = a.said == i
+    val source = remember { MutableInteractionSource() }
+    Box(modifier.clickable(source, null, role = Role.Button) { a.say(i) }
+        .semantics { contentDescription = word; if (said) liveRegion = LiveRegionMode.Assertive }
+        .drawBehind {
+            frame()
+            val lit = a.lit == i && (scanning || said); val other = a.said != null && !said
+            val paint = WORD_PAINT[i].let { if (said) Paints.Marigold else if (lit) it else lerp(it, Paints.Ink, if (other) 0.7f else 0.42f) }
+            val depth = 9.dp.toPx(); val face = Size(size.width, size.height - depth); val r = CornerRadius(16.dp.toPx())
+            drawRoundRect(Paints.Ink, Offset(0f, depth), face, r)
+            drawRoundRect(paint, if (said) Offset(0f, depth * 0.7f) else Offset.Zero, face, r)
+            val dy = if (said) depth * 0.7f else 0f
+            drawRoundRect(Paints.Ink, Offset(0f, dy), face, r, style = Stroke(4.dp.toPx()))
+            bulbs(Rect(0f, dy, face.width, dy + face.height), if (said) 1f else if (lit) 1f - a.progress() else 0f)
+            val want = face.height * (if (said) 0.52f else 0.44f); val s = minOf(want, want * face.width * 0.78f / art.width(word, want))
+            with(art) { sign(word, face.width / 2, dy + face.height / 2 + s * 0.34f, s, if (said) Paints.Vermilion else if (lit) Paints.Milk else lerp(Paints.Milk, Paints.Ink, if (other) 0.6f else 0.3f), depth = s * 0.08f, shine = lit || said) }
+        })
+}
+
+/** Bulbs round the edge of a plate, like a truck dressed for a wedding. They go out clockwise from the top left. */
+private fun DrawScope.bulbs(plate: Rect, lit: Float) {
+    val i = 13.dp.toPx(); val w = plate.width - i * 2; val h = plate.height - i * 2; val round = (w + h) * 2
+    val n = (round / 27.dp.toPx()).toInt().coerceAtLeast(8)
+    for (b in 0 until n) {
+        val d = round * b / n
+        val at = when { d < w -> Offset(d, 0f); d < w + h -> Offset(w, d - w); d < w * 2 + h -> Offset(w * 2 + h - d, h); else -> Offset(0f, round - d) } + Offset(plate.left + i, plate.top + i)
+        val on = b >= n * (1 - lit)
+        if (on) drawCircle(Color(0x55FFF4D6), 8.dp.toPx(), at)
+        drawCircle(Paints.Ink, 5.dp.toPx(), at); drawCircle(if (on) Color(0xFFFFE9A0) else Color(0x40FFF4D6), 3.4.dp.toPx(), at)
+    }
+}

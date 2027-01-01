@@ -78,6 +78,8 @@ fun AttractScreen(game: Game) {
         }
         Column(Modifier.align(Alignment.TopStart).safe()) {
             PlateButton("Garage", color = Paints.Marigold, ink = Paints.Milk, size = 17.sp, modifier = Modifier.height(52.dp)) { game.go(Screen.GARAGE) }
+            if (game.flags[Flag.AWAAZ]) PlateButton("Awaaz", color = Paints.Cobalt, size = 17.sp, modifier = Modifier.padding(top = 6.dp).height(52.dp)) { game.talk() }
+            if (game.flags[Flag.TAALA]) PlateButton("Taala", color = Paints.Vermilion, size = 17.sp, modifier = Modifier.padding(top = 6.dp).height(52.dp)) { game.lock() }
         }
         AirplaneChip(Modifier.align(Alignment.BottomEnd).safe())
         SkipCorner(game::skip)

@@ -151,6 +151,12 @@ class Sound(private val context: Context) {
         if (voiceOn && !muted && ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "say")
     }
 
+    /** Said after whatever is being said now. */
+    fun add(text: String) {
+        caption = text
+        if (voiceOn && !muted && ttsReady) tts?.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "add")
+    }
+
     fun hush() { pool.stop(stream); tts?.stop(); busyUntil = 0; playing = null; caption = "" }
 
     /** Sound files for the highlight reel's audio track. */

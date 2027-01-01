@@ -61,20 +61,19 @@ fun ResultsScreen(game: Game) {
             }
             Column(Modifier.weight(0.64f).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.spacedBy(9.dp, Alignment.CenterVertically)) {
                 Panel(Modifier.fillMaxWidth(), pad = 10.dp) { Table(game) }
-                // The commentator. Only a model line is called one.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Panel(Modifier.weight(1f), band = null, pad = 9.dp) {
-                        val said = game.coach ?: game.roast
-                        Txt(said?.text ?: "The commentator is thinking", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, size = 17.sp, bold = true)
-                        if (said?.fromModel == true) Txt("Written just now by the model on this phone", size = 13.sp)
-                    }
+                // What the log says, and what the loser says. Only the excuse is made up, and it says so.
+                Panel(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, band = null, pad = 9.dp) {
+                    val who = game.excuser(round); val coach = game.coach
+                    if (coach == null) Txt(game.roast ?: "", size = 17.sp, bold = true)
+                    game.excuse?.let { Txt("“$it.”", size = 19.sp, bold = true, color = Paints.Rani); Txt("${if (who == null) "The" else if (round.kinds[who] == InputKind.BOT) "The bot's" else "${VEHICLES[who]}'s"} excuse, made up just now by the AI on this phone", size = 13.sp) }
+                    if (coach != null) { Txt("Asli wajah: $coach", size = 17.sp, bold = true); Txt("Measured from your race", size = 13.sp) }
                 }
                 @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (game.flags[Flag.ROAR] || game.flags[Flag.SWARM]) PlateButton("One last hurdle", color = Paints.Vermilion, size = 16.sp, slim = true) { game.go(Screen.ROAR) }
                     PlateButton("New players", color = Paints.Cobalt, size = 16.sp, slim = true) { game.go(Screen.ATTRACT) }
                     if (game.flags[Flag.REEL]) PlateButton("Make the reel", color = Paints.Parrot, size = 16.sp, slim = true) { reel = true }
-                    if (game.people.any { round.scores[it].cost > 0 }) PlateButton(if (game.coachBusy) "Thinking" else if (w == null) "What went wrong?" else "Why did I lose?", color = Paints.Marigold, size = 16.sp, slim = true, enabled = !game.coachBusy) { game.askCoach() }
+                    if (game.people.any { round.scores[it].cost > 0 }) PlateButton(if (w == null) "What went wrong?" else "Why did I lose?", color = Paints.Marigold, size = 16.sp, slim = true) { game.askCoach() }
                     PlateButton("Race again", color = Paints.Night, size = 16.sp, slim = true) { game.race(true) }
                 }
             }

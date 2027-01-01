@@ -20,18 +20,16 @@ import com.faceoff.replay.BOT_NAME
 import com.faceoff.replay.RaceStore
 import com.faceoff.replay.TOUCH_NAME
 import com.faceoff.voice.Call
-import com.faceoff.voice.Facts
 import com.faceoff.voice.Fx
 import com.faceoff.voice.Narrator
 import com.faceoff.voice.Sound
-import com.faceoff.voice.Spoken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { ATTRACT, TEACH, RACE, REWIND, TUNE, RESULTS, ROAR, GARAGE }
+enum class Screen { ATTRACT, TEACH, RACE, REWIND, TUNE, RESULTS, ROAR, GARAGE, TALK, LOCK }
 enum class Mode { FACES, SOLO, TOUCH }
 val VEHICLES = listOf("Rickshaw", "Scooter")
 
@@ -79,6 +77,11 @@ class Game(private val context: Context) {
     val rounds = mutableStateListOf<Round>()
     var session by mutableStateOf<RaceSession?>(null); private set
     val teach = Teach(this)
+    val awaaz = Awaaz(this)
+    val taala = Taala(this)
+
+    /** Where the lesson leads: a race, or Awaaz. */
+    var after by mutableStateOf(Screen.RACE); private set
 
     /** Lanes with a person in them. */
     val people: List<Int> get() = if (mode == Mode.SOLO) listOf(0) else listOf(0, 1)
@@ -96,6 +99,7 @@ class Game(private val context: Context) {
     fun go(to: Screen) {
         if (to == screen) return
         if (screen == Screen.ROAR) stopListening()
+        if (screen == Screen.LOCK) taala.clear()
         if (screen == Screen.RACE && to != Screen.RACE) { session?.pause(now()); session = null }
         if (to == Screen.ATTRACT || to == Screen.RESULTS || to == Screen.GARAGE || to == Screen.ROAR) tracker.stop()   // keeps the phone cool
         sound.hush(); sound.play(Fx.SHUTTER, 0.7f)
@@ -103,22 +107,40 @@ class Game(private val context: Context) {
     }
 
     fun start(m: Mode) {
-        mode = m; rounds.clear(); rewinds = emptyMap(); roast = null; coach = null; reelFrom = null
+        after = Screen.RACE
+        mode = m; rounds.clear(); rewinds = emptyMap(); roast = null; coach = null; excuse = null; reelFrom = null
         players.forEach { p -> p.reset(); p.kind = when { m == Mode.TOUCH -> InputKind.TOUCH; m == Mode.SOLO && p.lane == 1 -> InputKind.BOT; else -> InputKind.FACE } }
         if (m == Mode.TOUCH) race(rematch = false)
         else { teach.reset(); go(Screen.TEACH) }
     }
 
+    /** One person, one face, no race. */
+    private fun alone() { mode = Mode.SOLO; rounds.clear(); players.forEach { it.reset() }; players[0].kind = InputKind.FACE; players[1].kind = InputKind.BOT }
+
+    /** Seat 0 as it was last taught and tuned. False when nothing has been taught on this phone yet. */
+    fun recall(): Boolean {
+        players[0].reset()
+        if (!flags[Flag.LEARN]) return true
+        val (name, model) = gestures.load(0) ?: return false
+        players[0].run { movement = name; this.model = model; settings = gestures.settings(0) }
+        return true
+    }
+
+    fun talk() { alone(); awaaz.open(recall()); go(Screen.TALK) }
+    fun teachToTalk() { alone(); after = Screen.TALK; teach.reset(); go(Screen.TEACH) }
+    fun lock() { alone(); taala.clear(); go(Screen.LOCK) }
+
     /** The presenter's hidden corner: whatever happens, move on. */
     fun skip() {
         when (screen) {
             Screen.ATTRACT -> start(Mode.TOUCH)
-            Screen.TEACH -> race(false)
+            Screen.TEACH -> if (after == Screen.TALK) talk() else race(false)
             Screen.RACE -> if (rounds.isEmpty()) go(Screen.ATTRACT) else go(Screen.RESULTS)
             Screen.REWIND -> if (flags[Flag.TUNE]) openTune(rewindLane) else go(Screen.RESULTS)
             Screen.TUNE -> race(true)
             Screen.RESULTS -> if (flags[Flag.ROAR] || flags[Flag.SWARM]) go(Screen.ROAR) else go(Screen.ATTRACT)
-            Screen.ROAR, Screen.GARAGE -> go(Screen.ATTRACT)
+            Screen.LOCK -> if (!taala.skip()) go(Screen.ATTRACT)
+            Screen.ROAR, Screen.GARAGE, Screen.TALK -> go(Screen.ATTRACT)
         }
     }
 
@@ -133,6 +155,7 @@ class Game(private val context: Context) {
             val v = p.read(frame.captureMs, face.shapes)
             teach.frame(lane, frame.captureMs, face.shapes)
             race?.face(lane, frame.captureMs, v)
+            if (lane == 0) { awaaz.face(frame.captureMs, v); taala.face(frame.captureMs, face) }
         }
     }
 
@@ -230,7 +253,7 @@ class Game(private val context: Context) {
         players.forEach { p -> p.reset(); p.kind = kinds.getOrElse(p.lane) { InputKind.TOUCH }; p.settings = saved.log.lanes.getOrNull(p.lane)?.settings ?: DefaultSettings
             if (p.kind == InputKind.FACE) gestures.load(p.lane)?.let { p.movement = it.first; p.model = it.second } }
         val round = Round(saved.log, saved.rematch, kinds, saved.tunedLanes)
-        rounds.clear(); rounds += round; reelFrom = round; roast = null; coach = null
+        rounds.clear(); rounds += round; reelFrom = round; roast = null; coach = null; excuse = null
         scope.launch {
             val found = withContext(Dispatchers.Default) { people.mapNotNull { lane -> bestRewind(round.log, lane, leads)?.let { lane to it } }.toMap() }
             rewinds = found; rewindLane = found.values.minByOrNull { it.kind.ordinal }?.lane ?: people.first()
@@ -270,7 +293,11 @@ class Game(private val context: Context) {
     /** Try this setting, or keep mine. Then the other player's turn, then the rematch. */
     fun decide(accept: Boolean) {
         val v = tuneView ?: return
-        if (accept) players[v.lane].settings = v.pick.settings
+        if (accept) {
+            players[v.lane].settings = v.pick.settings
+            // Kept for Awaaz and real-game mode, as long as this race used the movement that is saved.
+            if (players[v.lane].kind == InputKind.FACE && rounds.last().log.lanes[v.lane].input == gestures.load(v.lane)?.first) runCatching { gestures.tune(v.lane, v.pick.settings) }
+        }
         decided += v.lane
         val round = rounds.last()
         val next = people.firstOrNull { it !in decided && round.scores[it].cost > 0 }
@@ -279,27 +306,32 @@ class Game(private val context: Context) {
 
     // ---- results ----
 
-    var roast by mutableStateOf<Spoken?>(null); private set
-    var coach by mutableStateOf<Spoken?>(null); private set
-    var coachBusy by mutableStateOf(false); private set
+    /** Written lines about what the log says. Only the excuse comes from the model. */
+    var roast by mutableStateOf<String?>(null); private set
+    var coach by mutableStateOf<String?>(null); private set
+    var excuse by mutableStateOf<String?>(null); private set
     var reelFrom by mutableStateOf<Round?>(null); private set
+
+    /** The person with the most to explain. Falls back to whoever lost. */
+    fun excuser(r: Round): Int? = people.filter { r.scores[it].cost > 0 }.maxByOrNull { r.scores[it].cost } ?: r.winner?.let { 1 - it }
 
     fun narrate() {
         val round = rounds.lastOrNull() ?: return
-        roast = null; coach = null
+        coach = null; excuse = null
         sound.voiceOn = flags[Flag.VOICE]
-        scope.launch { roast = narrator.roast(factsOf(round), flags[Flag.AI]).also { sound.say(it.text) } }
+        roast = roastLine(round).also(sound::say)
+        if (excuser(round) != null) scope.launch {
+            val e = narrator.excuse(flags[Flag.AI]) ?: return@launch
+            if (screen == Screen.RESULTS && rounds.lastOrNull() === round) { excuse = e; if (coach == null) sound.add(e) }
+        }
     }
 
     fun askCoach() {
         val round = rounds.lastOrNull() ?: return
-        if (coachBusy) return
-        coachBusy = true
         scope.launch {
             val lane = people.maxBy { round.scores[it].cost }
             val r = withContext(Dispatchers.Default) { bestRewind(round.log, lane, leads) }
-            coach = narrator.coach(coachFacts(round, lane, r), flags[Flag.AI]).also { sound.say(it.text) }
-            coachBusy = false
+            coach = coachLine(round, lane, r).also(sound::say)
         }
     }
 
@@ -329,50 +361,32 @@ class Game(private val context: Context) {
     companion object { const val RACE_HURDLES = 5; const val REMATCH_HURDLES = 3 }
 }
 
-// ---- facts for the commentator: only what the log says ----
+// ---- what the commentator says: only what the log says ----
 
 internal fun Round.named(lane: Int) = if (kinds[lane] == InputKind.BOT) "The bot" else VEHICLES[lane]
 
-internal fun factsOf(r: Round): Facts {
-    val n = r.log.hurdles.size
-    val people = r.kinds.indices
-    val lines = ArrayList<String>()
-    val w = r.winner
-    lines += if (w == null) "The race is a draw." else "${r.named(w)} won."
-    for (i in people) {
-        lines += "${r.named(i)} cleared ${r.scores[i].cleared} of $n hurdles" +
-            (if (r.kinds[i] == InputKind.FACE) " using the movement: ${r.log.lanes[i].input}." else ".")
-    }
-    val margins = simulate(r.log)
-    val closest = margins.filterIsInstance<Clear>().minByOrNull { it.marginMs }
-    val latest = margins.filterIsInstance<Crash>().filter { it.lateMs != null }.maxByOrNull { it.lateMs!! }
-    closest?.let { lines += "Closest clear: ${r.named(it.lane)}, ${it.marginMs} ms to spare." }
-    latest?.let { lines += "Latest jump: ${r.named(it.lane)}, ${it.lateMs} ms late." }
-    val loser = w?.let { 1 - it }
-    val line = when {
-        w == null -> "Dono barabar! Rematch banta hai, boss!"
-        r.scores[w].cleared == n && r.scores[loser!!].cleared == 0 -> "${r.named(w)} ne sab uda diye, ${r.named(loser)} ne sab tod diye!"
+internal fun roastLine(r: Round): String {
+    val n = r.log.hurdles.size; val w = r.winner ?: return "Dono barabar! Rematch banta hai, boss!"
+    val loser = 1 - w
+    val latest = simulate(r.log).filterIsInstance<Crash>().filter { it.lateMs != null }.maxByOrNull { it.lateMs!! }
+    return when {
+        r.scores[w].cleared == n && r.scores[loser].cleared == 0 -> "${r.named(w)} ne sab uda diye, ${r.named(loser)} ne sab tod diye!"
         r.scores[w].cleared == n -> "Perfect run! ${r.named(w)} ko aaj koi nahi rok sakta!"
         latest != null && latest.lane == loser -> "${r.named(loser)} ${latest.lateMs} ms late! Chai pe ruk gaye the kya?"
-        r.scores[w].cleared == r.scores[loser!!].cleared -> "${r.named(w)} jeeta, kyunki ${r.named(loser)} bina hurdle ke bhi uchhal raha tha!"
+        r.scores[w].cleared == r.scores[loser].cleared -> "${r.named(w)} jeeta, kyunki ${r.named(loser)} bina hurdle ke bhi uchhal raha tha!"
         r.scores[w].cleared - r.scores[loser].cleared == 1 -> "Ek hurdle ka fark! ${r.named(w)} ne baazi maar li!"
         else -> "${r.named(w)} aage, ${r.named(loser)} abhi bhi signal pe khada hai!"
     }
-    return Facts(lines, line)
 }
 
-internal fun coachFacts(r: Round, lane: Int, rewind: Rewind?): Facts {
-    val who = r.named(lane); val s = r.scores[lane]
-    val lines = ArrayList<String>()
-    lines += "$who cleared ${s.cleared}, was late ${s.late} times, did not jump ${s.noJump} times and jumped by accident ${s.accidental} times."
-    if (rewind == null) return Facts(lines + "$who cleared every hurdle.", if (s.accidental > 0) "Saare hurdle paar, bas ${s.accidental} extra jump. Thoda shaant raho!" else "Kuch galat nahi tha. Aise hi khelo!")
-    lines += rewind.verdictLine()
-    val line = when (rewind.kind) {
+internal fun coachLine(r: Round, lane: Int, rewind: Rewind?): String {
+    val s = r.scores[lane]
+    if (rewind == null) return if (s.accidental > 0) "Saare hurdle paar, bas ${s.accidental} extra jump. Thoda shaant raho!" else "Kuch galat nahi tha. Aise hi khelo!"
+    return when (rewind.kind) {
         MissKind.SETTING_LATE -> "Aap time pe the. Setting ${rewind.lateMs} ms late thi. Nayi setting try karo!"
         MissKind.SETTING_DEAF -> "Aap hile the, par setting ne suna nahi. Threshold kam karo!"
         MissKind.TOO_TIGHT -> "Bas thoda jaldi shuru karo. Setting isse nahi bacha sakti."
         MissKind.PLAYER_LATE -> "Is baar setting theek thi. Painted zone aate hi move karo!"
         MissKind.NO_MOVE -> "Zone dikhte hi apna movement karo. Is baar signal aaya hi nahi!"
     }
-    return Facts(lines, line)
 }

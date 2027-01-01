@@ -1,6 +1,7 @@
 package com.faceoff.voice
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,22 +22,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.Executors
-
-/** Only facts from the race log go in, and only numbers that were in them may come out. */
-class Facts(val lines: List<String>, val template: String) {
-    val text get() = lines.joinToString(" ")
-}
-
-class Spoken(val text: String, val fromModel: Boolean)
+import kotlin.random.Random
 
 /**
- * The on-device language model. It lives on one thread of its own, loads in the background and
- * always has a written line ready to take its place.
+ * The on-device language model. It makes up the loser's excuse and nothing else: every fact on screen comes from
+ * the race log, in written lines. It lives on one thread of its own and nobody waits for it.
  */
 class Narrator(private val context: Context) {
     enum class State { MISSING, LOADING, READY, FAILED }
     var state by mutableStateOf(State.MISSING); private set
     var modelName by mutableStateOf<String?>(null); private set
+
+    /** How long the last answer took, used or not. */
+    var lastMs by mutableStateOf(0L); private set
 
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "narrator") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + thread)
@@ -62,38 +60,60 @@ class Narrator(private val context: Context) {
         }
     }
 
-    suspend fun roast(facts: Facts, enabled: Boolean) = speak(ROAST, facts, enabled, 1500)
-    suspend fun coach(facts: Facts, enabled: Boolean) = speak(COACH, facts, enabled, 2500)
-
-    private suspend fun speak(system: String, facts: Facts, enabled: Boolean, budgetMs: Long): Spoken {
-        val e = engine
-        if (enabled && state == State.READY && e != null) {
-            // The call runs on the model's own thread. If it overruns, we stop waiting for it.
-            val answer = scope.async { ask(e, system, facts.text, budgetMs) }
-            val line = withTimeoutOrNull(budgetMs + 100) { runCatching { answer.await() }.getOrNull() }?.let { LineCheck.accept(it, facts.text) }
-            if (line != null) return Spoken(line, true)
-        }
-        return Spoken(facts.template, false)
+    /** A fresh excuse, or null when the model is missing, too slow or not funny. */
+    suspend fun excuse(enabled: Boolean): String? {
+        val e = engine ?: return null
+        if (!enabled || state != State.READY) return null
+        val from = SystemClock.elapsedRealtime()
+        // The call runs on the model's own thread. If it overruns, we stop waiting for it.
+        val answer = scope.async { withTimeoutOrNull(BUDGET_MS) { runCatching { tell(e) }.onFailure { Log.w(TAG, "ask", it) }.getOrNull() } }
+        return answer.await().also { lastMs = SystemClock.elapsedRealtime() - from; Log.i(TAG, "${it ?: "nothing"} in $lastMs ms") }
     }
 
-    private suspend fun ask(e: Engine, system: String, facts: String, budgetMs: Long): String? {
-        val config = ConversationConfig(systemInstruction = Contents.of(system), samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.8))
-        return e.createConversation(config).use { chat ->
-            val out = StringBuilder()
-            val done = withTimeoutOrNull(budgetMs) { chat.sendMessageAsync("$facts /no_think").collect { out.append(it.toString()) }; true }
-            if (done == null) { chat.cancelProcess(); null } else out.toString()
+    private suspend fun tell(e: Engine): String? {
+        repeat(TRIES) {
+            val who = Excuse.WHO.random(); val what = Excuse.WHAT.random()
+            val config = ConversationConfig(systemInstruction = Contents.of(Excuse.ASK), samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.8, seed = Random.nextInt(1, 1_000_000)))
+            val raw = e.createConversation(config).use { chat ->
+                val out = StringBuilder(); var done = false
+                try { chat.sendMessageAsync("Words: $who, $what\nExcuse:").collect { m -> out.append(m.toString()) }; done = true } finally { if (!done) chat.cancelProcess() }
+                out.toString()
+            }
+            val line = Excuse.accept(raw, who, what)
+            Log.i(TAG, "${if (line == null) "refused" else "kept"}: ${raw.trim()}")
+            if (line != null) return line
         }
+        return null
     }
 
     fun release() { scope.launch { runCatching { engine?.close() }; engine = null } }
 
-    private companion object {
-        const val TAG = "Narrator"
-        const val ROAST = "You are a cheeky Indian cricket-style commentator for a hurdle race between painted vehicles. " +
-            "Reply with ONE line, under 14 words, in Hinglish written in Latin letters. Use only the facts given. " +
-            "Never joke about looks, faces, bodies or disability."
-        const val COACH = "You are a friendly racing coach. Explain in ONE line, under 20 words, in simple Hinglish written in " +
-            "Latin letters, why the player lost. Use only the facts given. Never mention looks, faces, bodies or disability."
+    private companion object { const val TAG = "Narrator"; const val TRIES = 5; const val BUDGET_MS = 8000L }
+}
+
+/**
+ * A small model mixes up facts and can't write Hinglish, but it can put a parrot and some samosas in one sentence.
+ * Two props are dealt each time, so it never tells the same joke, and the answer has to use both.
+ */
+object Excuse {
+    val WHO = listOf("a goat", "a monkey", "a pigeon", "a parrot", "a peacock", "a wedding band", "a traffic policeman", "the chaiwala", "the neighbour", "a cricket team", "a magician", "the postman")
+    val WHAT = listOf("pani puri", "cutting chai", "samosas", "jalebi", "a cricket bat", "mangoes", "an umbrella", "a tiffin box", "vada pav", "a selfie", "my helmet", "a ceiling fan")
+    const val ASK = "Write one silly excuse for being late, using both words. Under 9 words. Only the excuse.\n" +
+        "Words: a camel, ice cream\nExcuse: a camel stole my ice cream\nWords: my uncle, a ladder\nExcuse: my uncle was stuck on a ladder"
+
+    private val label = Regex("^excuse\\s*:\\s*", RegexOption.IGNORE_CASE)
+    private val article = Regex("^(an?|the|my) ")
+    /** Words from the examples, and ones that turn a silly line dark. */
+    private val off = Regex("\\b(camel|ice cream|uncle|ladder|excuse|late|cook\\w*|dead|die[ds]?|kill\\w*|blood|meat|beef|drunk|beer|gun|bomb|sex\\w*|naked)\\b")
+
+    /** null means: not this one, ask again. */
+    fun accept(raw: String, who: String, what: String): String? {
+        val first = raw.trim().trim('"', '“', '”').lines().first().trim().replace(label, "").trim(' ', '.', ',', '"', '“', '”')
+        val line = LineCheck.accept(first, "") ?: return null
+        val l = line.lowercase(); val a = who.replace(article, ""); val b = what.replace(article, "")
+        val ok = line.split(' ').size in 4..10 && !off.containsMatchIn(l) && a in l && b.removeSuffix("s") in l &&
+            !Regex("$a and (an? |the |my )?$b").containsMatchIn(l)             // just lists them
+        return if (ok) line.replaceFirstChar { it.uppercase() } else null
     }
 }
 

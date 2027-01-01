@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.faceoff.Flag
 import com.faceoff.game.Game
 import com.faceoff.game.Mode
+import com.faceoff.game.Screen
 import com.faceoff.game.Teach.Step
 import com.faceoff.input.SIGNAL_NAMES
 import com.faceoff.voice.Fx
@@ -68,7 +69,10 @@ fun PermissionGate(permission: String, title: String, why: String, ask: String, 
 @Composable
 fun TeachScreen(game: Game) = PermissionGate(Manifest.permission.CAMERA, "Turn on the camera",
     "FaceOff reads your movement through the front camera. No picture is saved, shown or sent anywhere.",
-    "Use the camera", "Play by touch", { game.start(Mode.TOUCH) }) { Lesson(game) }
+    "Use the camera", otherWay(game), { byTouch(game) }) { Lesson(game) }
+
+private fun otherWay(game: Game) = if (game.after == Screen.TALK) "Tap the words instead" else "Play by touch"
+private fun byTouch(game: Game) = if (game.after == Screen.TALK) game.talk() else game.start(Mode.TOUCH)
 
 @Composable
 private fun Lesson(game: Game) {
@@ -119,7 +123,7 @@ private fun Lesson(game: Game) {
         }
         Buttons {
             when {
-                problem != null -> { PlateButton("Try again") { game.tracker.stop(); game.tracker.start(owner, game.people.size) }; PlateButton("Play by touch", color = Paints.Cobalt) { game.start(Mode.TOUCH) } }
+                problem != null -> { PlateButton("Try again") { game.tracker.stop(); game.tracker.start(owner, game.people.size) }; PlateButton(otherWay(game), color = Paints.Cobalt) { byTouch(game) } }
                 step == Step.WAIT -> {
                     PlateButton(if (game.flags[Flag.LEARN]) "Teach it" else "Start", enabled = ready, size = 28.sp, modifier = Modifier.height(70.dp)) { teach.begin(game.people) }
                     if (ready && game.flags[Flag.LEARN] && game.gestures.has(game.people)) PlateButton("Use last movements", color = Paints.Cobalt, size = 19.sp) { teach.reuse(game.people) }
@@ -128,7 +132,8 @@ private fun Lesson(game: Game) {
                     val redo = game.people.filter { it in teach.failed }
                     if (redo.isEmpty() && game.flags[Flag.LEARN] && game.people.any { game.players[it].taught == null })
                         PlateButton("Teach a new one", color = Paints.Cobalt, size = 19.sp) { teach.begin(game.people) }
-                    if (redo.isEmpty()) PlateButton("Race!", size = 30.sp, modifier = Modifier.height(72.dp)) { game.race(false) }
+                    if (redo.isEmpty() && game.after == Screen.TALK) PlateButton("Start talking", size = 26.sp, modifier = Modifier.height(72.dp)) { game.talk() }
+                    else if (redo.isEmpty()) PlateButton("Race!", size = 30.sp, modifier = Modifier.height(72.dp)) { game.race(false) }
                     else PlateButton("Teach again", size = 26.sp) { teach.begin(redo) }
                 }
             }

@@ -90,6 +90,8 @@ private fun Root(game: Game) {
             Screen.RESULTS -> ResultsScreen(game)
             Screen.ROAR -> RoarScreen(game)
             Screen.GARAGE -> GarageScreen(game)
+            Screen.TALK -> AwaazScreen(game)
+            Screen.LOCK -> TaalaScreen(game)
         }
         Canvas(Modifier.fillMaxSize()) { if (shutter.value > 0f) rollShutter(shutter.value) }
     }
