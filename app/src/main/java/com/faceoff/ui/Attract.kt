@@ -72,7 +72,7 @@ fun AttractScreen(game: Game) {
             nimbuMirchi(Offset(size.width - 92.dp.toPx(), 13.dp.toPx()), 0.8.dp.toPx(), swing.value)
         }
         Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets(left = 46.dp, right = 46.dp)).padding(top = 112.dp, bottom = 84.dp), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
-            val on = game.flags; val each = Modifier.weight(1f, false).widthIn(max = 230.dp).fillMaxHeight()
+            val on = game.flags; val each = Modifier.weight(1f, false).widthIn(max = 230.dp).fillMaxSize()
             RacePoster(each) { racing = true }
             if (on[Flag.HASNA]) Poster("Hasna Mana Hai", "First to smile loses", Paints.Rani, 1.3f, clock, each, { game.noLaughing() }) { t -> sillyMask(t) }
             if (on[Flag.PATANG]) Poster("Patang", "Fight kites with your face", Paints.Cobalt, -0.9f, clock, each, { game.kites() }) { t ->
@@ -131,6 +131,7 @@ private fun Poster(name: String, line: String, strip: Color, tilt: Float, clock:
     Canvas(modifier.graphicsLayer { rotationZ = tilt; val k = if (pressed) 0.96f else 1f; scaleX = k; scaleY = k }
         .clickable(source, null, role = Role.Button, onClick = onClick).semantics { contentDescription = name; stateDescription = line }) {
         val b = 6.dp.toPx(); val foot = 58.dp.toPx(); val w = size.width - b * 2; val h = size.height - b * 2 - foot
+        if (w <= 0f || h <= 0f) return@Canvas                       // no room for a picture
         drawRect(Paints.Ink, Offset(6.dp.toPx(), 7.dp.toPx()), size); drawRect(if (focused) Paints.Marigold else Paints.Milk); drawRect(Paints.Ink, style = Stroke(3.dp.toPx()))
         inset(b, b, b, b + foot) { clipRect { film(clock.value) } }
         drawRect(Paints.Ink, Offset(b, b), Size(w, h), style = Stroke(2.5.dp.toPx()))
