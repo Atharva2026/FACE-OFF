@@ -12,6 +12,7 @@ import com.faceoff.Flag
 import com.faceoff.Flags
 import com.faceoff.core.*
 import com.faceoff.extras.Swarm
+import com.faceoff.input.Move
 import com.faceoff.input.BROWS_UP
 import com.faceoff.input.FaceFrame
 import com.faceoff.input.FaceTracker
@@ -39,14 +40,16 @@ class Player(val lane: Int) {
     var movement by mutableStateOf("Brows up")
     var settings by mutableStateOf(DefaultSettings)
     var kind by mutableStateOf(InputKind.FACE)
+    /** What the lesson asks this player to do. Different on each side, so nobody copies the other. */
+    var asked by mutableStateOf(if (lane == 0) Move.BROWS else Move.MOUTH)
     @Volatile var level = 0f
     @Volatile var seenAt = 0L
     private val filter = OneEuro()
 
     /** Face signals to one smooth 0..1 level. Runs on the tracker's thread. */
-    fun read(t: Long, shapes: FloatArray): Float {
+    fun read(t: Long, shapes: FloatArray, learning: Boolean = false): Float {
         // With learning switched off, everyone plays with their eyebrows.
-        val raw = model?.value(shapes) ?: normalise(shapes[BROWS_UP], 0.05f, 0.5f)
+        val raw = model?.value(shapes) ?: if (learning) asked.rough(shapes) else normalise(shapes[BROWS_UP], 0.05f, 0.5f)
         return filter.filter(t, raw.toDouble()).toFloat().coerceIn(0f, 1.5f).also { level = it }
     }
 
@@ -152,7 +155,7 @@ class Game(private val context: Context) {
             val p = players.getOrNull(lane) ?: continue
             if (face == null || p.kind != InputKind.FACE) continue
             p.seenAt = now()
-            val v = p.read(frame.captureMs, face.shapes)
+            val v = p.read(frame.captureMs, face.shapes, flags[Flag.LEARN])
             teach.frame(lane, frame.captureMs, face.shapes)
             race?.face(lane, frame.captureMs, v)
             if (lane == 0) { awaaz.face(frame.captureMs, v); taala.face(frame.captureMs, face) }
@@ -185,7 +188,7 @@ class Game(private val context: Context) {
         if (!s.finished) {
             val missing = faces.filter { !faceSeen(it) }
             if (!s.paused && missing.isNotEmpty() && s.clock(t) > -1500) { s.pause(t); lostLane = missing.first() }
-            else if (s.paused && !inBackground && missing.isEmpty()) { s.resume(t); lostLane = null }
+            else if (s.paused && back.push(t, !inBackground && missing.isEmpty())) { s.resume(t); back = SteadyReturn(); lostLane = null }
             else if (s.paused && missing.isNotEmpty()) lostLane = missing.first()
         }
         val events = s.tick(t)
@@ -209,6 +212,7 @@ class Game(private val context: Context) {
 
     var lostLane by mutableStateOf<Int?>(null); private set
     private var inBackground = false
+    private var back = SteadyReturn()
     private val hopLandsAt = ArrayList<Long>()
 
     fun landings() {

@@ -34,10 +34,10 @@ class FaceLockTest {
             assertFalse("$wrong", lock().opens(hold(guest, wrong)))
     }
 
-    /** On a real phone the same person's good copies scored 74 to 80%, so the bar has to sit below that. */
-    @Test fun theBarIsBelowWhatRealCopiesScoredAndAboveAMissingPart() {
-        assertTrue(FaceLock.OPENS < 0.74f)
-        assertFalse(lock().opens(hold(guest, secret - 9)))
+    /** Real scores between two people: a good copy got 65%, a weak one 46%, a wrong face 42%. */
+    @Test fun theBarSitsBetweenRealCopiesAndRealWrongFaces() {
+        assertTrue(FaceLock.OPENS < 0.65f); assertTrue(FaceLock.OPENS > 0.46f)
+        assertFalse(lock().opens(hold(guest, secret - 9 - 33)))
     }
 
     /** The mask shown to the friend starts just before the face does, not at two seconds of nothing. */

@@ -37,7 +37,7 @@ Run the tests with:
 ## The demo, screen by screen
 
 1. **Start:** choose Face vs face, Face vs bot or Touch duel. Touch duel needs no camera.
-2. **Teach:** each player relaxes and talks, then repeats their movement. Big, clear movements work best, such as raised eyebrows. If only the eyes moved, it says so and suggests a redo.
+2. **Teach:** each half of the screen tells its own player what to do. The left player raises their eyebrows and the right player opens their mouth, and **Change** picks another movement or one of their own. They relax, do it three times on the drum, then say their name, so talking never makes them jump. The bar at the side follows their movement from the start. If the phone didn't see the movement it asked for, it says so.
 3. **Race:** five hurdles. Move while the painted zone is under you.
 4. **Rewind:** slow motion over the hurdle you hit, with your own movement drawn below. Drag to scrub.
 5. **Tune:** every setting tried on your race. It never offers one that clears fewer hurdles than yours.
@@ -64,7 +64,7 @@ Both are on the start screen, and both have a switch in the Garage.
 
 **Awaaz** speaks for you. Four words light up in turn, and the taught movement says the lit one aloud. It uses the last movement taught in the first seat and the setting auto-tune found for it, so the race doubles as the setup. Words can also be tapped. It has not been tried with anyone who needs it, so don't claim that it helps patients.
 
-**Taala** is a face lock for two people. One person pulls a secret face twice, and it becomes the lock. The other sees only the painted mask doing it and gets three tries to copy it. The match is measured from each person's own relaxed face, so two different faces can be compared. The secret is kept in memory and forgotten when you leave. It is a game, not security. The bar is 68%, set from six real copies by one person that scored 68 to 80%. It has not been tried between two people yet.
+**Taala** is a face lock for two people. One person pulls a secret face twice, and it becomes the lock. The other sees only the painted mask doing it and gets three tries to copy it. The match is measured from each person's own relaxed face, so two different faces can be compared. The secret is kept in memory and forgotten when you leave. It is a game, not security. The bar is 60%. Between two people, a good copy scored 65% and another 88%, a weak copy 46% and a wrong face 42%. That is four tries by one pair, so expect to adjust it.
 
 ## Things to add
 

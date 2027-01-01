@@ -62,6 +62,7 @@ class FaceTracker(private val context: Context) {
     @Volatile private var seats = Seats(2)
     @Volatile private var seatCount = 2
     private var lastFrameAt = 0L
+    private var lastHere = emptyList<Boolean>()
 
     /** Call on the main thread, with the camera permission already granted. */
     fun start(owner: LifecycleOwner, players: Int) {
@@ -174,7 +175,13 @@ class FaceTracker(private val context: Context) {
         val stamp = result.timestampMs()
         val faces = result.faceLandmarks()
         val shapes = result.faceBlendshapes().orElse(emptyList())
-        val seated = seats.assign(faces.map { 1f - it[NOSE].x() })
+        val xs = faces.map { 1f - it[NOSE].x() }
+        val seated = seats.assign(xs)
+        val here = seated.map { it >= 0 }
+        if (here != lastHere) {       // the log of who dropped out, and whether the model or the seating lost them
+            Log.i(TAG, "seats $here, model saw ${faces.size} at ${xs.map { "%.2f".format(it) }}, widths ${faces.map { f -> "%.2f".format(f.maxOf { it.x() } - f.minOf { it.x() }) }}")
+            lastHere = here
+        }
         val frame = FaceFrame(stamp, seated.map { f ->
             if (f < 0 || f >= shapes.size) return@map null
             val lm = faces[f]

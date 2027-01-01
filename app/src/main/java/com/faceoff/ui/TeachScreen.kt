@@ -88,6 +88,7 @@ private fun Lesson(game: Game) {
         }
     }
     val step = teach.step
+    LaunchedEffect(step) { teach.spoken(step)?.let { game.sound.voiceOn = game.flags[Flag.VOICE]; game.sound.say(it) } }
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize()) { for (lane in game.people) SeatPanel(game, lane, Modifier.weight(1f).fillMaxHeight()) }
         Canvas(Modifier.fillMaxSize()) { truckBand(0f, 15.dp.toPx(), flip = true); truckBand(size.height - 15.dp.toPx(), 15.dp.toPx()) }
@@ -96,19 +97,25 @@ private fun Lesson(game: Game) {
         Column(Modifier.align(Alignment.TopCenter).safe().semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
             val title = when {
                 problem != null -> "Camera trouble"
-                step == Step.WAIT && ready -> "Ready to learn"
+                step == Step.WAIT && ready -> "Do this to jump"
                 step == Step.DONE && teach.failed.isNotEmpty() -> "Try that again"
                 step == Step.DONE && game.people.any { game.players[it].taught?.weak == true } -> "Go bigger"
                 step != Step.WAIT && step != Step.DONE && !ready -> "Come back!"
                 step == Step.DONE && !game.flags[Flag.LEARN] -> "Use your eyebrows"
+                step == Step.DONE && game.people.all { game.players[it].model != null } -> "Fill your bar to jump"
                 else -> step.say
             }
-            Sign(title, size = if (step.isGo) 64.sp else 44.sp, color = if (step.isGo) Paints.Marigold else Paints.Milk, maxWidth = 560.dp)
+            Sign(title, size = if (step.isGo) 60.sp else 44.sp, color = if (step.isGo) Paints.Marigold else Paints.Milk, maxWidth = 560.dp)
             val hint = problem ?: when {
-                step == Step.WAIT && ready -> "You'll relax, talk, then do your movement three times"
+                step == Step.WAIT && ready -> ""
                 step == Step.DONE && !game.flags[Flag.LEARN] -> "Raise them to jump"
                 step == Step.WAIT && game.mode == Mode.SOLO -> "Face the phone"
-                else -> step.hint
+                step == Step.WAIT -> "Sit side by side, faces to the phone"
+                step == Step.READY -> "First one in ${teach.left}"
+                step == Step.TALK -> "So talking never makes you jump"
+                step.isGo -> "${step.attempt + 1} of 3. Hold it"
+                step == Step.REST1 || step == Step.REST2 -> "Next one in ${teach.left}"
+                else -> ""
             }
             if (hint.isNotEmpty() && step != Step.DONE || step == Step.DONE && hint.isNotEmpty()) Panel(Modifier.padding(top = 2.dp), band = null, pad = 6.dp) { Txt(hint, bold = true, size = 16.sp) }
             if (step != Step.WAIT && step != Step.DONE) Canvas(Modifier.padding(top = 8.dp).size(300.dp, 16.dp)) {
@@ -159,7 +166,7 @@ private fun SeatPanel(game: Game, lane: Int, modifier: Modifier) {
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = "${com.faceoff.game.VEHICLES[lane]} player" }) {
             sunburst(Offset(size.width / 2, size.height * 0.56f), lerp(color, Paints.Ink, 0.35f), lerp(color, Paints.Ink, 0.22f), clock.value * 2)
             val face = if (game.faceSeen(lane)) game.tracker.latest?.seats?.getOrNull(lane) else null
-            val area = Rect(size.width * 0.12f, size.height * (if (game.people.size == 1) 0.42f else 0.34f), size.width * 0.88f, size.height * (if (game.people.size == 1) 0.96f else 0.84f))
+            val area = Rect(size.width * 0.12f, size.height * (if (game.people.size == 1) 0.42f else if (teach.step == Step.WAIT) 0.25f else 0.34f), size.width * 0.88f, size.height * (if (game.people.size == 1) 0.96f else when (teach.step) { Step.WAIT -> 0.58f; Step.DONE -> 0.84f; else -> 0.80f }))
             with(masks) { if (face != null) mask(face, area, color, p.level) else emptyMask(area, color) }
             // The live signal, on the outside edge
             val w = 20.dp.toPx(); val x = if (lane == 0) 40.dp.toPx() else size.width - 60.dp.toPx(); val top = size.height * 0.28f; val h = size.height * 0.5f
@@ -172,15 +179,45 @@ private fun SeatPanel(game: Game, lane: Int, modifier: Modifier) {
         }
         val taught = p.taught
         val alone = game.people.size == 1
-        Box(if (alone) Modifier.align(Alignment.BottomStart).padding(start = 84.dp, bottom = 30.dp).widthIn(max = 250.dp) else Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp)) {
+        val running = teach.step != Step.WAIT && teach.step != Step.DONE
+        Box(if (alone) Modifier.align(Alignment.BottomStart).padding(start = 84.dp, bottom = 30.dp).widthIn(max = 250.dp) else Modifier.align(Alignment.BottomCenter).padding(bottom = if (running) 26.dp else 104.dp, start = if (lane == 0) 44.dp else 0.dp, end = if (lane == 0) 0.dp else 44.dp), Alignment.Center) {
             when {
-                lane in teach.failed -> Panel(band = null, pad = 8.dp) { Txt("Nothing learned yet. Try a bigger or different movement.", bold = true, align = TextAlign.Center) }
+                running && tip.isNotEmpty() && !game.faceSeen(lane) -> Panel(band = null, pad = 8.dp) { Txt(tip, bold = true) }
+                running -> Order(game, lane)
+                lane in teach.failed -> Panel(Modifier.width(290.dp), band = color, pad = 10.dp) {
+                    Txt(if (p.asked.signals.isEmpty()) "Nothing learned yet" else "We didn't see it", bold = true, size = 20.sp)
+                    Txt("${p.asked.say}. Go bigger, or change it.", size = 15.sp)
+                    TextButton("Change") { p.asked = p.asked.next }
+                }
                 teach.step == Step.DONE && taught != null -> Learned(taught, p.movement, color, { teach.begin(listOf(lane)) })
                 teach.step == Step.DONE && p.model != null -> Panel(band = null, pad = 8.dp) { Txt(p.movement, bold = true, size = 20.sp) }
+                teach.step == Step.WAIT && game.flags[Flag.LEARN] -> Panel(band = null, pad = 7.dp) {
+                    if (tip.isNotEmpty()) Txt(tip, size = 15.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Txt(p.asked.say, bold = true, size = 20.sp, lines = 1)
+                        TextButton("Change") { p.asked = p.asked.next }
+                    }
+                }
                 tip.isNotEmpty() -> Panel(band = null, pad = 8.dp) { Txt(tip, bold = true) }
             }
         }
     }
+}
+
+/** What this player has to do right now, on their own side. */
+@Composable
+private fun Order(game: Game, lane: Int) {
+    val teach = game.teach; val s = teach.step; val say = game.players[lane].asked.say
+    val text = when {
+        lane !in teach.lanes -> "Wait for the other side"
+        s == Step.RELAX -> if (lane in teach.openMouths) "Close your mouth" else "Mouth closed, face still"
+        s == Step.TALK -> "Just talk"
+        s == Step.READY -> say
+        s.isGo -> "$say!"
+        else -> "Relax your face"
+    }
+    val loud = lane in teach.lanes && (s.isGo || s == Step.READY || lane in teach.openMouths)
+    Sign(text, size = if (loud) 30.sp else 24.sp, color = if (s.isGo && loud) Paints.Marigold else Paints.Milk, maxWidth = if (game.people.size == 1) 250.dp else 350.dp)
 }
 
 /** The learning made visible: the three signals the model leans on most. */

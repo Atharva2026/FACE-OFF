@@ -26,6 +26,7 @@ import com.faceoff.game.Game
 import com.faceoff.game.InputKind
 import com.faceoff.game.RaceSession
 import com.faceoff.game.VEHICLES
+import com.faceoff.input.Move
 import com.faceoff.voice.Call
 import com.faceoff.voice.Fx
 import kotlin.math.exp
@@ -44,6 +45,9 @@ fun RaceScreen(game: Game) {
     LaunchedEffect(s) {
         if (needsCamera) game.tracker.start(owner, game.people.size)
         s.begin(SystemClock.elapsedRealtime())
+        // Say each player's movement once more before the first hurdle.
+        val cues = s.setups.withIndex().filter { it.value.kind == InputKind.FACE }
+        if (!s.rematch && cues.isNotEmpty()) game.sound.say(cues.joinToString(". ") { (l, u) -> (if (cues.size == 1) "" else if (l == 0) "Left: " else "Right: ") + Move.cue(u.input) })
         var beat = Int.MIN_VALUE; var lastFrame = 0L
         while (true) withFrameNanos { frame ->
             if (lastFrame != 0L && frame > lastFrame) fps += (1e9f / (frame - lastFrame) - fps) * 0.05f
@@ -76,7 +80,7 @@ fun RaceScreen(game: Game) {
             }
         }
         val caption = game.sound.caption
-        if (caption.isNotEmpty() && now > 0) Box(Modifier.align(Alignment.TopCenter).padding(top = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }) { Caption(caption, if (needsCamera) 285.dp else 400.dp) }
+        if (caption.isNotEmpty() && now >= 0) Box(Modifier.align(Alignment.TopCenter).padding(top = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }) { Caption(caption, if (needsCamera) 285.dp else 400.dp) }
         if (game.flags[Flag.DEBUG]) Debug(game, { fps }, Modifier.align(Alignment.BottomEnd))
         val lost = game.lostLane
         if (lost != null) Box(Modifier.fillMaxSize().drawBehind { drawRect(Paints.Ink.copy(alpha = 0.72f)) }, Alignment.Center) {
@@ -130,17 +134,26 @@ private fun DrawScope.hud(game: Game, s: RaceSession, t: Long, art: Art, masks: 
         drawRect(Paints.Ink, Offset(gx, gt), Size(gw, gh), style = Stroke(2.5f * dp))
         val y = gt + gh * (1 - v.on / 1.2f); drawLine(Paints.Ink, Offset(gx - 5 * dp, y), Offset(gx + gw + 5 * dp, y), 3 * dp)
         val extra = s.setups[lane].handicapMs
-        if (extra > 0) with(art) { note("Fair fight: +$extra ms", gx + gw + 10 * dp, sky + band * lane + band * 0.14f, 14 * dp, Paints.Milk, Align.LEFT, Paints.Ink) }
+        val cue = if (s.setups[lane].kind == InputKind.FACE) Move.cue(s.setups[lane].input) else ""
+        val x0 = gx + gw + 10 * dp; val y0 = sky + band * lane
+        val now = cue.isNotEmpty() && v.hurdles.withIndex().any { (i, h) -> v.outcomes[i] == null && t in h.appears - 300..h.deadline }
+        with(art) {
+            if (cue.isNotEmpty() && t < 0) {       // before the start: what to do and when, big enough to read from a chair
+                sign(cue, size.width * 0.5f, y0 + band * 0.44f, 34 * dp, Paints.Marigold, align = Align.CENTER)
+                note("when the striped zone is under you", size.width * 0.5f, y0 + band * 0.68f, 20 * dp, Paints.Milk, Align.CENTER, Paints.Ink)
+            } else if (now) sign("$cue!", size.width * 0.40f, y0 + band * 0.34f, 28 * dp, Paints.Marigold, align = Align.LEFT)
+            else if (cue.isNotEmpty() || extra > 0) note(listOfNotNull(cue.ifEmpty { null }, "Fair fight: +$extra ms".takeIf { extra > 0 }).joinToString(". "), x0, y0 + band * 0.14f, 14 * dp, Paints.Milk, Align.LEFT, Paints.Ink)
+        }
     }
 }
 
 private fun DrawScope.countdown(t: Long, art: Art) {
     val beat = Math.floorDiv(t, 1000L); val p = (t - beat * 1000) / 1000f
-    val (word, color) = when (beat) { -3L -> "3" to Paints.Vermilion; -2L -> "2" to Paints.Marigold; -1L -> "1" to Paints.Parrot; 0L -> "Horn OK, go!" to Paints.Milk; else -> return }
+    val (word, color) = when (beat) { -3L -> "3" to Paints.Vermilion; -2L -> "2" to Paints.Marigold; -1L -> "1" to Paints.Parrot; 0L -> "Go!" to Paints.Milk; else -> return }
     val pop = if (motionOn) 1 + (if (beat == 0L) 0.3f else 0.9f) * exp(-p * 11) else 1f
-    val want = size.height * (if (beat == 0L) 0.26f else 0.52f)
+    val want = size.height * (if (beat == 0L) 0.34f else 0.40f)
     val s = minOf(want, want * size.width * 0.84f / art.width(word, want)) * pop
-    with(art) { sign(word, size.width / 2, size.height * 0.56f + s * 0.34f, s, color) }
+    with(art) { sign(word, size.width * (if (beat < 0) 0.86f else 0.5f), size.height * 0.62f + s * 0.34f, s, color) }
 }
 
 @Composable

@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.faceoff.core.FaceLock
 import com.faceoff.core.FaceTake
+import com.faceoff.core.mouthShut
 import com.faceoff.input.SIGNAL_NAMES
 import com.faceoff.input.SeatFace
 import com.faceoff.voice.Fx
@@ -19,22 +20,38 @@ import com.faceoff.voice.Fx
  */
 class Taala(private val game: Game) {
     enum class Stage(val ms: Long, val say: String, val hint: String) {
-        START(0, "Invent a secret face", "Your friend should look away. Big and odd works best"),
-        RELAX(2000, "Relax your face", "So it learns how you look at rest"),
-        SECRET(3200, "Pull it and hold!", "Keep the same face until the bar is full"),
-        REST(1600, "And relax", "Once more in a moment, to close the lock"),
-        AGAIN(3200, "Same face again!", "Hold it"),
+        START(0, "Invent a secret face", "One person here. Your friend looks away"),
+        RELAX(3000, "Relax your face", "Mouth closed. Secret face in %d"),
+        SECRET(4000, "Pull your secret face!", "Hold it until the bar is full"),
+        REST(3000, "Relax your face", "Same secret face again in %d"),
+        AGAIN(4000, "Same face again!", "Hold it until the bar is full"),
         UNSURE(0, "It didn't lock", ""),
         LOCKED(0, "Locked!", "Hand the phone to your friend"),
-        GUEST(2000, "Relax your face", "The lock learns how you look at rest"),
-        TRY(6000, "Copy the mask!", "Hold it until the lock fills"),
+        GUEST(4000, "Friend, relax your face", "Mouth closed. Copy the pink mask in %d"),
+        TRY(8000, "Copy the pink mask!", "Hold it until the lock fills"),
         MISSED(0, "Not that one", ""),
         OPEN(0, "Khul gaya!", "The lock is open"),
         SHUT(0, "Still locked", "The secret stays safe"),
     }
 
+    /** What the phone says at the start of a stage. */
+    fun spoken(s: Stage): String? = when (s) {
+        Stage.RELAX -> "Relax your face. Mouth closed."
+        Stage.SECRET -> "Now pull your secret face, and hold it."
+        Stage.REST -> "Relax."
+        Stage.AGAIN -> "Same face again. Hold it."
+        Stage.LOCKED -> "Locked! Give the phone to your friend."
+        Stage.GUEST -> "Friend, relax your face first."
+        Stage.TRY -> "Copy the pink mask, and hold it."
+        else -> null
+    }
+
     var stage by mutableStateOf(Stage.START); private set
     var progress by mutableFloatStateOf(0f); private set
+    /** Whole seconds left in this stage. */
+    var left by mutableIntStateOf(0); private set
+    /** The lock waits for a closed mouth before it learns a resting face. */
+    var openMouth by mutableStateOf(false); private set
     var note by mutableStateOf(""); private set
     /** Tries the guest has used. */
     var used by mutableIntStateOf(0); private set
@@ -51,9 +68,11 @@ class Taala(private val game: Game) {
     @Volatile private var now = Stage.START
     private var hitAt = 0L
     private var spent = 0L
+    @Volatile private var waited = 0L
+    @Volatile private var open = false
     private var last = 0L
 
-    private fun set(s: Stage) { stage = s; now = s; spent = 0; hitAt = 0; progress = 0f; last = SystemClock.elapsedRealtime() }
+    private fun set(s: Stage) { stage = s; now = s; spent = 0; waited = 0; open = false; openMouth = false; left = ((s.ms + 999) / 1000).toInt(); hitAt = 0; progress = 0f; last = SystemClock.elapsedRealtime() }
 
     fun clear() {
         synchronized(guard) { take = FaceTake(); lock = null; shots = ArrayList() }
@@ -70,7 +89,7 @@ class Taala(private val game: Game) {
         if (game.screen != Screen.LOCK) return
         synchronized(guard) {
             when (now) {
-                Stage.RELAX, Stage.GUEST -> take.relax(f.shapes)
+                Stage.RELAX, Stage.GUEST -> { open = !mouthShut(f.shapes); if (!open || waited >= PATIENCE) take.relax(f.shapes) }
                 Stage.SECRET -> { take.push(t, f.shapes); shots += Shot(t, f) }
                 Stage.AGAIN -> take.push(t, f.shapes)
                 Stage.TRY -> { take.push(t, f.shapes); live = take.latest()?.let { lock?.match(it) } ?: 0f }
@@ -84,7 +103,9 @@ class Taala(private val game: Game) {
         val s = stage; if (s.ms == 0L) return
         val t = SystemClock.elapsedRealtime(); val dt = (t - last).coerceIn(0, 100); last = t
         if (!game.faceSeen(0)) return
-        spent += dt; progress = (spent.toFloat() / s.ms).coerceIn(0f, 1f)
+        openMouth = open && (s == Stage.RELAX || s == Stage.GUEST) && waited < PATIENCE
+        if (openMouth) { waited += dt; return }
+        spent += dt; left = ((s.ms - spent + 999) / 1000).toInt().coerceAtLeast(1); progress = (spent.toFloat() / s.ms).coerceIn(0f, 1f)
         if (s == Stage.TRY) { best = maxOf(best, live); 
             // It is open from here. A moment longer shows how good the copy really gets.
             if (best >= FaceLock.OPENS) { if (hitAt == 0L) hitAt = t; if (t - hitAt > 600) return open() else return }
@@ -139,5 +160,5 @@ class Taala(private val game: Game) {
     /** The presenter's corner: move on without a face. False when there is nothing left to skip. */
     fun skip(): Boolean = when (stage) { Stage.LOCKED -> { nextGuest(); true }; Stage.TRY, Stage.MISSED -> { openedAt = SystemClock.elapsedRealtime(); set(Stage.SHUT); true }; else -> false }
 
-    companion object { const val TRIES = 3; private const val TAG = "Taala"; fun percent(m: Float) = (m * 100).toInt() }
+    companion object { const val TRIES = 3; private const val PATIENCE = 6000L; private const val TAG = "Taala"; fun percent(m: Float) = (m * 100).toInt() }
 }

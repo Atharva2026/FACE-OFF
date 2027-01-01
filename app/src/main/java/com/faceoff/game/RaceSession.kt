@@ -118,7 +118,7 @@ class RaceSession(val seed: Int, val hurdles: List<Hurdle>, val setups: List<Lan
         RaceLog(seed, hurdles, lanes.map { LaneLog(it.setup.input, it.setup.settings, it.signal.toList(), it.setup.handicapMs) })
     }
 
-    companion object { const val COUNTDOWN_MS = 3200L }
+    companion object { const val COUNTDOWN_MS = 5200L }
 }
 
 /** The same picture, rebuilt from a saved log: used by the rewind and the highlight reel. */

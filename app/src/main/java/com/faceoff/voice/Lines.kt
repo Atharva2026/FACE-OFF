@@ -11,7 +11,7 @@ class Line(val id: String, val call: Call, val text: String)
  */
 val LINES: List<Line> = buildList {
     fun all(call: Call, vararg text: String) = text.forEachIndexed { i, t -> add(Line("${call.name.lowercase()}_${i + 1}", call, t)) }
-    all(Call.START, "Gaadi number ek aur gaadi number do, taiyaar!", "Race shuru! Horn OK please!", "Chalo bhai, gear daalo!", "Road khaali hai, race chaalu hai!")
+    all(Call.START, "Gaadi number ek aur gaadi number do, taiyaar!", "Race shuru! Chalo, chalo!", "Chalo bhai, gear daalo!", "Road khaali hai, race chaalu hai!")
     all(Call.CLEAR, "Kya jump hai!", "Ekdum smooth!", "Waah, pilot sahab!", "Full mileage!", "Hawa mein gaadi!", "Arre waah!", "Paisa vasool!", "Top gear!")
     all(Call.BOTH_CLEAR, "Dono paar! Kya takkar hai!", "Barabar ki race!", "Dono hawa mein!", "Yeh race garam hai!")
     all(Call.NEAR_MISS, "Baal baal bache!", "Bas ek second aur, toh gaye the!", "Itna close? Dil ruk gaya!", "Last moment pe jump!", "Brake nahi, kismat thi!", "Uff! Kaan ke paas se gaya!")

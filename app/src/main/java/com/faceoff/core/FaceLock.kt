@@ -73,10 +73,10 @@ class FaceLock(val shape: FloatArray) {
 
     companion object {
         /**
-         * Set from real tries: one person's good copies of their own pout scored 74, 75, 75 and 80%. A copy that misses the
-         * secret's strongest part scores about 66% in the tests.
+         * Set from real tries on a phone. Between two people a good copy scored 65%, a weak one 46% and a wrong face 42%.
+         * One person copying themselves scored 68 to 80%. So a copy that gets most of the secret right is let in.
          */
-        const val OPENS = 0.68f
+        const val OPENS = 0.60f
         private const val ENOUGH = 0.5f                // half the owner's movement is a full-size copy
         private const val FAINT = 0.25f
 

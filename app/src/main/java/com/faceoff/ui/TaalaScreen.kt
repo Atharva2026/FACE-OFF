@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.faceoff.Flag
 import com.faceoff.core.FaceLock
 import com.faceoff.game.Game
 import com.faceoff.game.Screen
@@ -51,6 +52,7 @@ private fun Shop(game: Game) {
     LaunchedEffect(Unit) { game.tracker.start(owner, 1) }
     LaunchedEffect(Unit) { while (true) withFrameNanos { frame = it; t.tick(); seen = game.faceSeen(0); problem = game.tracker.error } }
     val s = t.stage
+    LaunchedEffect(s) { t.spoken(s)?.let { game.sound.voiceOn = game.flags[Flag.VOICE]; game.sound.say(it) } }
     val guest = s in listOf(Stage.GUEST, Stage.TRY, Stage.MISSED, Stage.SHUT, Stage.OPEN)
     val hideMe = s == Stage.LOCKED                                    // the owner's face must not give it away
     Box(Modifier.fillMaxSize()) {
@@ -72,6 +74,7 @@ private fun Shop(game: Game) {
             if (guest) {
                 val left = Rect(size.width * 0.05f, top, size.width * 0.36f, bottom); val right = Rect(size.width * 0.64f, top, size.width * 0.95f, bottom)
                 if (s != Stage.GUEST) t.replay(clock)?.let { with(theirs) { mask(it, left, Paints.Rani, 0.4f) } } else with(theirs) { emptyMask(left, Paints.Rani) }
+                if (s == Stage.TRY || s == Stage.MISSED) with(art) { note("The secret", left.center.x, bottom + 20.dp.toPx(), 20.dp.toPx(), Paints.Milk, Align.CENTER, Paints.Ink); note("You", right.center.x, bottom + 20.dp.toPx(), 20.dp.toPx(), Paints.Milk, Align.CENTER, Paints.Ink) }
                 with(mine) { if (face != null) mask(face, right, Paints.Peacock, if (s == Stage.TRY) t.live else 0.3f) else emptyMask(right, Paints.Peacock) }
             } else if (!hideMe) {
                 val area = Rect(size.width * 0.31f, size.height * 0.34f, size.width * 0.69f, size.height * 0.88f)
@@ -94,14 +97,14 @@ private fun Shop(game: Game) {
 
         Column(Modifier.align(Alignment.TopCenter).safe().semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
             val away = s.ms > 0 && !seen
-            Sign(if (problem != null) "Camera trouble" else if (away) "Come back!" else s.say, size = if (s == Stage.SECRET || s == Stage.AGAIN || s == Stage.TRY || s == Stage.OPEN) 58.sp else 46.sp,
+            Sign(if (problem != null) "Camera trouble" else if (away) "Come back!" else s.say, size = if (s == Stage.SECRET || s == Stage.AGAIN || s == Stage.TRY || s == Stage.OPEN) 52.sp else 46.sp,
                 color = if (s == Stage.OPEN) Paints.Rani else if (s.ms > 0) Paints.Marigold else Paints.Milk, maxWidth = 560.dp)
             val line = problem ?: when (s) {
                 Stage.UNSURE -> t.note
                 Stage.MISSED -> "${Taala.percent(t.best)}% alike, and it needs ${Taala.percent(FaceLock.OPENS)}%. ${t.note}"
                 Stage.SHUT -> "${s.hint}. Best of the last try: ${Taala.percent(t.best)}%"
                 Stage.OPEN -> "${Taala.percent(t.best)}% alike on try ${t.used}. The secret was: ${t.parts().joinToString(", ").lowercase()}"
-                else -> s.hint
+                else -> if (t.openMouth) "Close your mouth first" else s.hint.replace("%d", "${t.left}")
             }
             Panel(Modifier.padding(top = 2.dp).widthIn(max = 560.dp), band = null, pad = 6.dp) { Txt(line, bold = true, size = 16.sp, align = TextAlign.Center) }
         }
