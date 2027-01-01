@@ -27,6 +27,23 @@ class LabTest {
         }
     }
 
+    /** Eyes swing to one side during every try, with or without a real movement. */
+    private fun glance(strength: Float) = TeachRecorder().apply {
+        fun x(look: Float, move: Float) = face(move = move, signal = 6).also { it[15] += look; it[14] += look }
+        repeat(60) { relax(x(0f, 0f)) }; repeat(60) { talk(it * 33L, face(talk = 1f)) }
+        for (a in 0..2) for (f in 0..40) { val on = if (f in 10..30) 1f else 0f; move(a, f * 33L, x(on * 0.7f, on * strength)) }
+    }.train()!!
+
+    @Test fun lookingAroundIsIgnoredWhenTheFaceMoves() {
+        val t = glance(0.5f)
+        assertEquals(6, t.topSignals[0].index); assertFalse(t.gaze); assertFalse(t.weak)
+        assertTrue(GAZE.all { t.learner.w[it] == 0.0 })
+    }
+
+    @Test fun eyesAloneStillWorkButAreFlagged() { val t = glance(0f); assertTrue(t.gaze); assertFalse(t.weak) }
+
+    @Test fun aTinyWobbleIsWeak() = assertTrue(teach(strength = 0.05f).let { it == null || it.weak })
+
     @Test fun noMovementIsWeakOrRejected() { val t = teach(strength = 0f); assertTrue(t == null || t.weak) }
 
     @Test fun identicalFramesNeverProduceAUsableModel() {

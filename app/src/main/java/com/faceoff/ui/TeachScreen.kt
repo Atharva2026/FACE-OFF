@@ -94,6 +94,7 @@ private fun Lesson(game: Game) {
                 problem != null -> "Camera trouble"
                 step == Step.WAIT && ready -> "Ready to learn"
                 step == Step.DONE && teach.failed.isNotEmpty() -> "Try that again"
+                step == Step.DONE && game.people.any { game.players[it].taught?.weak == true } -> "Go bigger"
                 step != Step.WAIT && step != Step.DONE && !ready -> "Come back!"
                 step == Step.DONE && !game.flags[Flag.LEARN] -> "Use your eyebrows"
                 else -> step.say
@@ -111,7 +112,12 @@ private fun Lesson(game: Game) {
             }
         }
 
-        Row(Modifier.align(Alignment.BottomCenter).safe(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        // One player's mask fills the middle, so the buttons stack beside it
+        @Composable fun Buttons(content: @Composable () -> Unit) {
+            if (game.people.size == 1) Column(Modifier.align(Alignment.BottomEnd).safe(), Arrangement.spacedBy(8.dp), Alignment.End) { content() }
+            else Row(Modifier.align(Alignment.BottomCenter).safe(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { content() }
+        }
+        Buttons {
             when {
                 problem != null -> { PlateButton("Try again") { game.tracker.stop(); game.tracker.start(owner, game.people.size) }; PlateButton("Play by touch", color = Paints.Cobalt) { game.start(Mode.TOUCH) } }
                 step == Step.WAIT -> {
@@ -120,6 +126,8 @@ private fun Lesson(game: Game) {
                 }
                 step == Step.DONE -> {
                     val redo = game.people.filter { it in teach.failed }
+                    if (redo.isEmpty() && game.flags[Flag.LEARN] && game.people.any { game.players[it].taught == null })
+                        PlateButton("Teach a new one", color = Paints.Cobalt, size = 19.sp) { teach.begin(game.people) }
                     if (redo.isEmpty()) PlateButton("Race!", size = 30.sp, modifier = Modifier.height(72.dp)) { game.race(false) }
                     else PlateButton("Teach again", size = 26.sp) { teach.begin(redo) }
                 }
@@ -146,7 +154,7 @@ private fun SeatPanel(game: Game, lane: Int, modifier: Modifier) {
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = "${com.faceoff.game.VEHICLES[lane]} player" }) {
             sunburst(Offset(size.width / 2, size.height * 0.56f), lerp(color, Paints.Ink, 0.35f), lerp(color, Paints.Ink, 0.22f), clock.value * 2)
             val face = if (game.faceSeen(lane)) game.tracker.latest?.seats?.getOrNull(lane) else null
-            val area = Rect(size.width * 0.12f, size.height * 0.2f, size.width * 0.88f, size.height * 0.84f)
+            val area = Rect(size.width * 0.12f, size.height * (if (game.people.size == 1) 0.42f else 0.34f), size.width * 0.88f, size.height * (if (game.people.size == 1) 0.96f else 0.84f))
             with(masks) { if (face != null) mask(face, area, color, p.level) else emptyMask(area, color) }
             // The live signal, on the outside edge
             val w = 20.dp.toPx(); val x = if (lane == 0) 40.dp.toPx() else size.width - 60.dp.toPx(); val top = size.height * 0.28f; val h = size.height * 0.5f
@@ -158,7 +166,8 @@ private fun SeatPanel(game: Game, lane: Int, modifier: Modifier) {
             drawRect(Paints.Ink, Offset(if (lane == 0) size.width - 3.dp.toPx() else 0f, 0f), Size(if (game.people.size > 1) 3.dp.toPx() else 0f, size.height))
         }
         val taught = p.taught
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp)) {
+        val alone = game.people.size == 1
+        Box(if (alone) Modifier.align(Alignment.BottomStart).padding(start = 84.dp, bottom = 30.dp).widthIn(max = 250.dp) else Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp)) {
             when {
                 lane in teach.failed -> Panel(band = null, pad = 8.dp) { Txt("Nothing learned yet. Try a bigger or different movement.", bold = true, align = TextAlign.Center) }
                 teach.step == Step.DONE && taught != null -> Learned(taught, p.movement, color, { teach.begin(listOf(lane)) })
@@ -180,7 +189,7 @@ private fun Learned(t: com.faceoff.core.Taught, name: String, color: androidx.co
             TextButton("Redo", onClick = redo)
         }
         for (s in t.topSignals) Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt(SIGNAL_NAMES.getOrElse(s.index) { "" }, Modifier.width(138.dp), size = 14.sp, lines = 1)
+            Txt(SIGNAL_NAMES.getOrElse(s.index) { "" }, Modifier.width(128.dp), size = 14.sp, lines = 1)
             Canvas(Modifier.weight(1f).height(13.dp)) {
                 val w = (size.width * (s.share / t.topSignals[0].share.coerceAtLeast(0.01f)) * grow.value).coerceAtLeast(4f)
                 drawRect(color, size = Size(w, size.height)); drawRect(Paints.Ink, size = Size(w, size.height), style = Stroke(4f))
@@ -188,8 +197,9 @@ private fun Learned(t: com.faceoff.core.Taught, name: String, color: androidx.co
         }
         Txt(when {
             t.weak -> "That one is faint. Try a bigger or different movement."
+            t.gaze -> "This follows where you look, so reading the screen can set it off. Redo it with your face."
             t.falseTriggers > 0 -> "Talking set it off ${t.falseTriggers} times. Redo it if you chat a lot."
             else -> "Talking didn't set it off"
-        }, Modifier.padding(top = 3.dp), size = 14.sp, bold = t.weak)
+        }, Modifier.padding(top = 3.dp), size = 14.sp, bold = t.weak || t.gaze)
     }
 }

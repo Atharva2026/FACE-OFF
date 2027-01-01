@@ -37,13 +37,13 @@ Run the tests with:
 ## The demo, screen by screen
 
 1. **Start:** choose Face vs face, Face vs bot or Touch duel. Touch duel needs no camera.
-2. **Teach:** each player relaxes and talks, then repeats their movement.
+2. **Teach:** each player relaxes and talks, then repeats their movement. Big, clear movements work best, such as raised eyebrows. If only the eyes moved, it says so and suggests a redo.
 3. **Race:** five hurdles. Move while the painted zone is under you.
 4. **Rewind:** slow motion over the hurdle you hit, with your own movement drawn below. Drag to scrub.
 5. **Tune:** every setting tried on your race. It never offers one that clears fewer hurdles than yours.
 6. **Rematch:** three hurdles with the setting you accepted.
 7. **Results:** scores, commentary, a 12-second video and the coach.
-8. **Last hurdle:** the hall shouts, or joins by QR code and taps.
+8. **Last hurdle:** the hall shouts for about a second without a break, or joins by QR code and taps. Keep the hall quiet while it says "Shh", because that is when it measures the room.
 
 ### Presenter controls
 

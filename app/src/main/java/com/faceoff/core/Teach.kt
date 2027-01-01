@@ -9,10 +9,14 @@ class Taught(
     val caught: Int,
     val attempts: Int,
     val falseTriggers: Int,
+    /** How far the strongest signal really moved, 0 to 1. A tiny wobble can look clear-cut to the learner. */
+    val size: Float,
+    /** Nothing but the eyes' direction moved, so that is what it learned. Reading the screen can set it off. */
+    val gaze: Boolean,
 ) {
     // Written this way round so a NaN separation counts as weak.
-    val weak: Boolean get() = !(learner.separation >= MIN_SEPARATION) || caught < attempts - 1
-    companion object { const val MIN_SEPARATION = 4.0 }
+    val weak: Boolean get() = !(learner.separation >= MIN_SEPARATION) || caught < attempts - 1 || size < MIN_SIZE
+    companion object { const val MIN_SEPARATION = 4.0; const val MIN_SIZE = 0.06f }
 }
 
 data class TopSignal(val index: Int, val share: Float)
@@ -23,6 +27,9 @@ class TeachRecorder {
     private val talking = ArrayList<Pair<Long, FloatArray>>()
     private val moves = ArrayList<MutableList<Pair<Long, FloatArray>>>()
 
+    /** What the face alone taught, kept so the log can say why it was passed over. */
+    var withoutGaze: Taught? = null; private set
+
     val frames: Int get() = relaxed.size + talking.size + moves.sumOf { it.size }
 
     fun relax(x: FloatArray) { relaxed += x }
@@ -32,8 +39,20 @@ class TeachRecorder {
         moves[attempt] += t to x
     }
 
-    /** null when there are too few frames to learn from. */
+    /**
+     * null when there are too few frames to learn from. Players glance around while they learn, so where they look is
+     * left out first. It is used only when nothing else moved, for a player whose eyes are the movement.
+     */
     fun train(): Taught? {
+        val plain = train(useGaze = false); withoutGaze = plain
+        if (plain != null && !plain.weak) return plain
+        return train(useGaze = true)?.takeIf { !it.weak && it.gaze } ?: plain
+    }
+
+    private fun train(useGaze: Boolean): Taught? {
+        fun keep(x: FloatArray) = if (useGaze) x else FloatArray(x.size) { if (it in GAZE) 0f else x[it] }
+        val relaxed = relaxed.map(::keep); val talking = talking.map { it.first to keep(it.second) }
+        val moves = moves.map { a -> a.map { it.first to keep(it.second) } }
         val tries = moves.filter { it.size >= 4 }
         if (relaxed.size < 8 || tries.isEmpty()) return null
         val d = relaxed[0].size
@@ -46,10 +65,8 @@ class TeachRecorder {
         val learner = GestureLearner.train(rest, positives)
         if (!learner.separation.isFinite() || !(learner.m1 - learner.m0 > 0)) return null
 
-        val pull = DoubleArray(d) { i ->
-            val up = positives.sumOf { it[i].toDouble() } / positives.size - rest.sumOf { it[i].toDouble() } / rest.size
-            abs(learner.w[i] * up)
-        }
+        val up = DoubleArray(d) { i -> positives.sumOf { it[i].toDouble() } / positives.size - rest.sumOf { it[i].toDouble() } / rest.size }
+        val pull = DoubleArray(d) { i -> abs(learner.w[i] * up[i]) }
         val total = pull.sum().coerceAtLeast(1e-9)
         val top = pull.indices.sortedByDescending { pull[it] }.take(3).map { TopSignal(it, (pull[it] / total).toFloat()) }
 
@@ -57,9 +74,12 @@ class TeachRecorder {
         fun jumps(frames: List<Pair<Long, FloatArray>>) =
             detect(frames.map { Sample(it.first, learner.value(it.second)) }, DefaultSettings).size
         val caught = tries.count { a -> a.any { learner.value(it.second) >= DefaultSettings.on } }
-        return Taught(learner, top, caught, tries.size, jumps(talking))
+        return Taught(learner, top, caught, tries.size, jumps(talking), up.maxOf { abs(it) }.toFloat(), top[0].index in GAZE)
     }
 }
+
+/** Which way each eye points: down, in, out and up. */
+val GAZE = 11..18
 
 /** Keeps each face in its own seat. Faces can swap places in the tracker's list; seats can't. */
 class Seats(private val count: Int) {

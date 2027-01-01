@@ -47,7 +47,7 @@ class RoomMic {
         val buf = ShortArray(BLOCK)
         val ambient = ArrayList<Double>()
         var gate: RoarGate? = null
-        var block = 0L
+        var block = 0L; var top = 0.0
         while (alive) {
             val n = rec.read(buf, 0, BLOCK)
             check(n >= 0) { "read $n" }
@@ -60,16 +60,21 @@ class RoomMic {
             val g = gate
             if (g == null) {
                 ambient += db
-                if (ambient.size >= 100) { gate = RoarGate(ambient); phase = Phase.LISTENING }
+                if (ambient.size >= 100) { gate = RoarGate(ambient, HOLD_MS).also { Log.i("RoomMic", "room %.0f dB, limit %.0f dB".format(it.mean, maxOf(it.limit, FLOOR_DB))) }; phase = Phase.LISTENING }
             } else {
-                val now = ((db - g.mean) / (g.limit - g.mean)).toFloat().coerceIn(0f, 1.3f)
+                val now = ((db - g.mean) / (maxOf(g.limit, FLOOR_DB) - g.mean)).toFloat().coerceIn(0f, 1.3f)
                 level += (now - level) * if (now > level) 0.5f else 0.12f
-                if (g.push(block * 20, db)) { phase = Phase.FIRED; level = 1f; onRoar(); return }
+                if (block % 50 == 0L) { Log.i("RoomMic", "loudest in the last second %.0f dB".format(top)); top = 0.0 } else top = maxOf(top, db)
+                if (g.push(block * 20, if (db < FLOOR_DB) 0.0 else db)) { phase = Phase.FIRED; level = 1f; onRoar(); return }
             }
         }
     }
 
     fun stop() { alive = false; worker?.join(300); worker = null }
 
-    private companion object { const val RATE = 16000; const val BLOCK = 320 }
+    private companion object { const val RATE = 16000; const val BLOCK = 320
+        /** Long enough that one person talking, who pauses between words, doesn't count as a roar. */
+        const val HOLD_MS = 800L
+        /** In a very quiet room, ordinary talking is far above the background. A roar must also be loud in itself. */
+        const val FLOOR_DB = 62.0 }
 }

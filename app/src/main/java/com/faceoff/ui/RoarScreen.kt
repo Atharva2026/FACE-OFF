@@ -59,14 +59,15 @@ private fun Finale(game: Game, useMic: Boolean) {
             val since = if (game.roarAt == 0L) -1f else (SystemClock.elapsedRealtime() - game.roarAt + clock.value * 0) / 1000f
             val t = (clock.value * 260 + (if (since > 0) minOf(since, 2f) * 1500 else 0f)).toLong()
             val lift = size.height * 0.62f
+            val crowd = game.swarm.url != null                       // the QR plate takes the left edge, so make room
             drawContext.canvas.save()
             with(painter) { race(empty, t, sky = 0.46f, vehicles = listOf(rider), empty = true) }
             val ground = size.height * (0.46f + 0.54f * 0.8f)
             val k = size.height * 0.30f / 72f
             val p = if (since < 0) -1f else (since / 1.9f).coerceAtMost(1f)
-            val tx = size.width * 0.74f - (if (p >= 0) p * size.width * 0.30f else sin(clock.value * 9f) * 2)
+            val tx = size.width * (if (crowd) 0.80f else 0.74f) - (if (p >= 0) p * size.width * 0.30f else sin(clock.value * 9f) * 2)
             translate(tx, ground) { scaleBy(k * 1.25f) { with(painter) { truck(t) } } }
-            val x = size.width * 0.25f + (if (p >= 0) p * size.width * 0.52f else 0f)
+            val x = size.width * (if (crowd) 0.38f else 0.25f) + (if (p >= 0) p * size.width * (if (crowd) 0.45f else 0.52f) else 0f)
             val hop = if (p >= 0) 1 - abs(2 * p - 1).pow(2.6f) else 0f
             val level = if (useMic && by == null) game.mic.level else 0f
             drawOval(Color(0x66170833), Offset(x - 42 * k, ground - 3 * k), Size(84 * k * (1 - hop * 0.5f), 8 * k))
@@ -78,7 +79,7 @@ private fun Finale(game: Game, useMic: Boolean) {
                 drawCircle(if (i % 4 == 0) Paints.Vermilion else if (i % 4 == 1) Paints.Milk else Paints.Marigold, (5f + i % 4 * 1.6f).dp.toPx() * 0.8f, Offset(px, s * size.height * 1.1f - 20))
             }
             if (by == null && useMic) {              // the giant meter
-                val h = 46.dp.toPx(); val y = size.height - h - 22.dp.toPx(); val l = 44.dp.toPx(); val w = size.width - l * 2
+                val h = 25.dp.toPx(); val y = size.height - h - 6.dp.toPx(); val l = 44.dp.toPx(); val w = size.width - l * 2
                 drawRect(Paints.Ink, Offset(l - 5, y - 5), Size(w + 10, h + 10)); drawRect(Paints.Milk, Offset(l, y), Size(w, h))
                 if (phase == Phase.MEASURING) stripes(Offset(l, y), Size(w, h), Paints.Milk, Color(0xFFD9CFEA), h * 0.5f, clock.value * 90)
                 else stripes(Offset(l, y), Size(w * game.mic.level.coerceIn(0f, 1f), h), Paints.Vermilion, Paints.Marigold, h * 0.5f, clock.value * 160)
@@ -92,15 +93,15 @@ private fun Finale(game: Game, useMic: Boolean) {
                 Game.RoarBy.HALL -> "The hall did that!"; Game.RoarBy.CROWD -> "The crowd did that!"; Game.RoarBy.PRESENTER -> "And over it goes!"
                 null -> when { !useMic -> "Everybody tap!"; phase == Phase.MEASURING -> "Shh, listening to the hall"; phase == Phase.FAILED -> "The microphone is busy"; else -> "Now shout!" }
             }
-            Sign(title, size = if (phase == Phase.LISTENING && by == null) 66.sp else 48.sp, color = if (by == null) Paints.Milk else Paints.Marigold, maxWidth = 560.dp)
-            if (by == null && phase == Phase.LISTENING && useMic) Panel(band = null, pad = 6.dp) { Txt("Fill the meter to make it jump", bold = true) }
+            Sign(title, size = if (phase == Phase.LISTENING && by == null) 66.sp else 48.sp, color = if (by == null) Paints.Milk else Paints.Marigold, maxWidth = if (by == null && game.swarm.url != null) 340.dp else 560.dp)
+            if (by == null && phase == Phase.LISTENING && useMic) Panel(band = null, pad = 6.dp) { Txt("Fill the meter and keep it full", bold = true) }
             if (by == null && !useMic && game.swarm.url == null) Panel(band = null, pad = 6.dp) { Txt("Turn on this phone's hotspot so others can join", bold = true) }
         }
         val url = game.swarm.url
         if (by == null && url != null) QrPlate(url, game, Modifier.align(Alignment.CenterStart).safe())
-        if (by != null) Row(Modifier.align(Alignment.BottomCenter).safe(), Arrangement.spacedBy(14.dp)) {
-            PlateButton("Finish", size = 24.sp) { game.go(Screen.ATTRACT) }
-            PlateButton("Once more", color = Paints.Cobalt, size = 24.sp) { go++ }
+        if (by != null) Row(Modifier.align(Alignment.BottomStart).safe(), Arrangement.spacedBy(12.dp)) {
+            PlateButton("Finish", size = 19.sp, slim = true) { game.go(Screen.ATTRACT) }
+            PlateButton("Once more", color = Paints.Cobalt, size = 19.sp, slim = true) { go++ }
         }
         else if (phase == Phase.FAILED) Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(14.dp)) { PlateButton("Try again") { go++ }; PlateButton("Finish", color = Paints.Cobalt) { game.go(Screen.ATTRACT) } }
         // The presenter's trigger: long press, bottom left. The screen then never credits the crowd.
@@ -118,6 +119,6 @@ private fun QrPlate(url: String, game: Game, modifier: Modifier) {
             cells.forEachIndexed { y, row -> row.forEachIndexed { x, on -> if (on) drawRect(Color.Black, Offset((x + 2) * c, (y + 2) * c), Size(c + 0.6f, c + 0.6f)) } }
         }
         Txt("Join the hotspot, scan, tap", size = 13.sp, bold = true)
-        Txt(if (game.swarm.phones == 0) "No phones yet" else "${game.swarm.phones} phones in, ${game.swarm.needed} must tap together", size = 13.sp)
+        Txt(if (game.swarm.phones == 0) "No phones yet" else "${game.swarm.phones} in, ${game.swarm.needed} must tap together", size = 13.sp)
     }
 }

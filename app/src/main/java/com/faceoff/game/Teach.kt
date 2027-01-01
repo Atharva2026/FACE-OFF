@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.faceoff.Flag
+import com.faceoff.core.Taught
 import com.faceoff.core.TeachRecorder
 import com.faceoff.input.movementName
 import kotlinx.coroutines.CoroutineScope
@@ -85,6 +86,8 @@ class Teach(private val game: Game) {
             val p = game.players[lane]
             val t = runCatching { r.train() }.getOrNull()
             if (t == null) { failed = failed + lane; continue }
+            fun Taught.line() = "separation %.1f, size %.2f, caught $caught/$attempts, talk $falseTriggers, top ${topSignals.map { it.index }}".format(learner.separation, size)
+            android.util.Log.i("Teach", "lane $lane: face ${r.withoutGaze?.line()}; used ${if (t.gaze) "gaze " + t.line() else "face"}")
             p.taught = t
             p.movement = movementName(t.topSignals.map { it.index })
             p.model = t.learner
