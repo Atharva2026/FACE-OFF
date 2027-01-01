@@ -31,12 +31,18 @@ class KiteFight(seed: Int, private val goal: Int = 3, private val rounds: Int = 
     /** Milliseconds into this phase. */
     var spent = 0L; private set
     var round = 1; private set
+    /** How long this phase lasts. The first wait is longer, so people can come down from the warm-up and try their kite. */
+    val length: Long get() = if (phase == Phase.SHOW && round == 1) FIRST_MS else phase.ms
     var wire = nextWire(0.6f); private set
     var wireBefore = wire; private set
     /** Who won the crossing that just ended. null: nobody. */
     var winner: Int? = null; private set
     private val touching = LongArray(2)
     private val late = FloatArray(2)
+
+    enum class Advice { UP, GOOD, DOWN }
+    /** What this player should do now. The best place is just under the wire. */
+    fun advice(lane: Int): Advice = (wire - height[lane]).let { if (it < 0.04f) Advice.DOWN else if (it > 0.16f) Advice.UP else Advice.GOOD }
 
     private fun nextWire(last: Float): Float { var w: Float; do { w = LOW + random.nextFloat() * (HIGH - LOW) } while (abs(w - last) < 0.1f); return w }
 
@@ -49,7 +55,7 @@ class KiteFight(seed: Int, private val goal: Int = 3, private val rounds: Int = 
         for (i in 0..1) height[i] += (level[i].coerceIn(0f, 1.3f) - height[i]) * pull
         spent += dt
         when (phase) {
-            Phase.SHOW -> if (spent >= phase.ms) { enter(Phase.PECH); return Event.Cross }
+            Phase.SHOW -> if (spent >= length) { enter(Phase.PECH); return Event.Cross }
             Phase.PECH -> {
                 if (spent > GRACE_MS) {
                     for (i in 0..1) { touching[i] = if (height[i] >= wire) touching[i] + dt else 0; if (touching[i] >= TOUCH_MS) shocked[i] = true }
@@ -79,6 +85,7 @@ class KiteFight(seed: Int, private val goal: Int = 3, private val rounds: Int = 
     companion object {
         const val LOW = 0.42f; const val HIGH = 0.8f
         const val LAG_MS = 110f
+        const val FIRST_MS = 8000L
         const val TOUCH_MS = 100L
         /** Nobody is burnt in the first moment of a crossing. */
         const val GRACE_MS = 300L

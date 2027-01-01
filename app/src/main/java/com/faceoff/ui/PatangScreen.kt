@@ -62,8 +62,9 @@ private fun Rooftops(game: Game) {
     var seen by remember { mutableStateOf(listOf(false, false)) }; var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { while (true) withFrameNanos { frame = it; p.tick(); seen = List(2) { l -> game.faceSeen(l) }; problem = if (game.mode == Mode.TOUCH) null else game.tracker.error } }
     val s = p.stage; val f = p.fight
+    var advice by remember { mutableStateOf(listOf(KiteFight.Advice.UP, KiteFight.Advice.UP)) }
     var phase by remember { mutableStateOf(Phase.SHOW) }; var count by remember { mutableIntStateOf(0) }
-    LaunchedEffect(f) { while (f != null) withFrameNanos { phase = f.phase; count = ((f.phase.ms - f.spent + 999) / 1000).toInt() } }
+    LaunchedEffect(f) { while (f != null) withFrameNanos { phase = f.phase; count = ((f.length - f.spent + 999) / 1000).toInt(); advice = List(2) { f.advice(it) } } }
 
     Box(Modifier.fillMaxSize().pointerInput(game.mode) {
         if (game.mode == Mode.TOUCH) awaitPointerEventScope {
@@ -83,7 +84,7 @@ private fun Rooftops(game: Game) {
                 for (lane in 0..1) { val k = Offset(size.width * (if (lane == 0) 0.36f else 0.64f) + sin(t * 0.9f + lane) * 12f, high(0.34f + 0.05f * sin(t * 1.3f + lane * 2))); string(hand(lane), k, t, lane); kite(k, size.height * 0.085f, Paints.lane(lane), sin(t * 1.1f + lane) * 9f, t) }
             }
             for (lane in 0..1) {
-                val area = Rect(if (lane == 0) 30.dp.toPx() else size.width - 30.dp.toPx() - size.width * 0.2f, size.height * 0.5f, if (lane == 0) 30.dp.toPx() + size.width * 0.2f else size.width - 30.dp.toPx(), size.height * 0.95f)
+                val area = Rect(if (lane == 0) 30.dp.toPx() else size.width - 30.dp.toPx() - size.width * 0.2f, size.height * (if (s == Stage.START) 0.25f else 0.5f), if (lane == 0) 30.dp.toPx() + size.width * 0.2f else size.width - 30.dp.toPx(), size.height * (if (s == Stage.START) 0.72f else 0.95f))
                 val kind = game.players[lane].kind
                 val face = if (kind == InputKind.FACE && seen[lane]) game.tracker.latest?.seats?.getOrNull(lane) else null
                 with(masks[lane]) { if (face != null) mask(face, area, Paints.lane(lane), p.level[lane]) else if (kind == InputKind.FACE) emptyMask(area, Paints.lane(lane)) else robot(area, Paints.lane(lane), kind == InputKind.BOT, t) }
@@ -112,10 +113,10 @@ private fun Rooftops(game: Game) {
             }
             Sign(title, size = if (s == Stage.START || s == Stage.OVER) 50.sp else 38.sp, color = if (phase == Phase.PECH && s == Stage.FIGHT) Paints.Milk else Paints.Marigold, maxWidth = 440.dp)
             val line = problem ?: when (s) {
-                Stage.START -> if (p.faint.isEmpty()) "Your movement is the height. Cut the other kite, but don't touch the wire" else if (p.faint.size == 2) "We hardly saw either of you move" else "${if (faces.size == 1) "" else Hasna.side(p.faint.first()) + " player: "}we hardly saw that move"
+                Stage.START -> if (p.faint.isEmpty()) "The higher kite cuts. Don't touch the wire" else if (p.faint.size == 2) "We hardly saw either of you move" else "${if (faces.size == 1) "" else Hasna.side(p.faint.first()) + " player: "}we hardly saw that move"
                 Stage.RELAX -> if (p.openMouths.isNotEmpty()) "Close your mouth first" else "Mouth closed. Your turn in ${p.left}"
                 Stage.STRETCH -> "Hold it there. ${p.left}"
-                Stage.FIGHT -> if (phase == Phase.AFTER) p.news else ""
+                Stage.FIGHT -> when (phase) { Phase.AFTER -> p.news; Phase.SHOW -> if (f?.round == 1) "Practise now. The wire is live in $count" else "The wire is live in $count"; else -> "" }
                 Stage.OVER -> p.verdict()
             }
             if (line.isNotEmpty()) Panel(Modifier.padding(top = 2.dp).widthIn(max = 470.dp), band = null, pad = 6.dp) { Txt(line, bold = true, size = 16.sp, align = TextAlign.Center) }
@@ -125,9 +126,9 @@ private fun Rooftops(game: Game) {
         for (lane in faces) Box(Modifier.align(if (lane == 0) Alignment.BottomStart else Alignment.BottomEnd).padding(start = 34.dp, end = 34.dp, bottom = 24.dp).width(250.dp), if (lane == 0) Alignment.BottomStart else Alignment.BottomEnd) {
             val pl = game.players[lane]
             when {
-                s == Stage.START -> Panel(band = null, pad = 6.dp) { if (!seen[lane] && game.mode == Mode.FACES) Txt("Nobody here yet", size = 14.sp); Row(verticalAlignment = Alignment.CenterVertically) { Txt(pl.asked.say, Modifier.weight(1f, false), bold = true, size = 16.sp); TextButton("Change") { pl.asked = pl.asked.next } } }
+                s == Stage.START -> Panel(band = null, pad = 6.dp) { if (!seen[lane] && game.mode == Mode.FACES) Txt("Nobody here yet", size = 14.sp); Txt(pl.asked.say, bold = true, size = 16.sp, lines = 1); TextButton("Change") { pl.asked = pl.asked.next } }
                 s == Stage.STRETCH -> Sign("${pl.asked.say}!", size = 26.sp, maxWidth = 250.dp)
-                s == Stage.FIGHT && f?.round == 1 && phase != Phase.AFTER -> Txt(pl.asked.say, Modifier.padding(bottom = 2.dp), bold = true, size = 16.sp, color = Paints.Milk)
+                s == Stage.FIGHT && phase != Phase.AFTER -> Panel(band = null, pad = 5.dp) { Txt(when (advice[lane]) { KiteFight.Advice.UP -> "Higher! ${pl.asked.say}"; KiteFight.Advice.GOOD -> "Good. Hold it there"; else -> "Too high! Do it less" }, bold = true, size = 15.sp, lines = 1) }
             }
         }
 

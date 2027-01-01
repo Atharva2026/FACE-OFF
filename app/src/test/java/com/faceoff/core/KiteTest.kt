@@ -41,6 +41,18 @@ class KiteTest {
         assertEquals(listOf(Event.Cross, Event.Cut(0)), seen)
     }
 
+    /** After "all the way up", people need time to come down before the first wire is live. */
+    @Test fun theFirstWaitIsLonger() {
+        val at = ArrayList<Long>(); val f = KiteFight(4); var t = 0L
+        while (at.size < 2) { t += 16; when (f.step(16, floatArrayOf(0.2f, 0.1f))) { Event.Cross -> at += t; Event.Next -> t = 0; else -> Unit } }
+        assertTrue("$at", at[0] in 8000..8100); assertTrue("$at", at[1] in 3200..3300)
+    }
+
+    @Test fun theAdviceMatchesTheRules() {
+        val f = KiteFight(1); play(f, { it.wire - 0.08f }, { it.wire + 0.02f }) { it == Event.Cross }
+        assertEquals(KiteFight.Advice.GOOD, f.advice(0)); assertEquals(KiteFight.Advice.DOWN, f.advice(1)); f.height[0] = 0.1f; assertEquals(KiteFight.Advice.UP, f.advice(0))
+    }
+
     @Test fun firstToThreeEndsIt() {
         val f = KiteFight(2); play(f, { it.wire - 0.05f }, { 0.1f })
         assertArrayEquals(intArrayOf(3, 0), f.score); assertEquals(0, f.leader); assertEquals(3, f.round)
