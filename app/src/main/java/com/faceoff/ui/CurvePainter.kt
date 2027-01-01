@@ -9,22 +9,25 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.faceoff.core.LaneLog
 import com.faceoff.core.Rewind
 import com.faceoff.core.Sample
 import com.faceoff.game.at
+import com.faceoff.replay.TOUCH_NAME
 
-/** The player's own movement around one hurdle: when it began, when each setting jumped, and the line. */
+/** The player's own movement around one hurdle: when it began and finished, when each setting jumped, and the line. */
 class CurvePainter(private val art: Art) {
-    fun DrawScope.curve(signal: List<Sample>, r: Rewind, t: Long, at: Offset, area: Size, text: Float) {
+    fun DrawScope.curve(lane: LaneLog, r: Rewind, t: Long, at: Offset, area: Size, text: Float) {
+        val signal = lane.signal
         val from = r.from; val to = r.to
         val top = at.y + text * 3.1f; val floor = at.y + area.height - text * 1.5f
         fun x(ms: Long) = at.x + (ms - from).toFloat() / (to - from) * area.width
         fun y(v: Float) = floor - v.coerceIn(0f, 1.15f) / 1.15f * (floor - top)
         val thin = text * 0.14f
-        val lane = Paints.lane(r.lane)
+        val color = Paints.lane(r.lane)
 
         // The jump window and the line that ends it
-        drawRect(lane.copy(alpha = 0.22f), Offset(x(r.hurdle.appears), top), Size(x(r.hurdle.deadline) - x(r.hurdle.appears), floor - top))
+        drawRect(color.copy(alpha = 0.22f), Offset(x(r.hurdle.appears), top), Size(x(r.hurdle.deadline) - x(r.hurdle.appears), floor - top))
         drawLine(Paints.Ink, Offset(x(r.hurdle.deadline), top - text * 0.2f), Offset(x(r.hurdle.deadline), floor), thin * 1.4f)
         drawLine(Paints.Ink, Offset(at.x, floor), Offset(at.x + area.width, floor), thin, StrokeCap.Round)
         with(art) { note("jump window", (x(r.hurdle.appears) + x(r.hurdle.deadline)) / 2, floor + text * 1.15f, text * 0.86f, Paints.Ink, Align.CENTER) }
@@ -55,8 +58,15 @@ class CurvePainter(private val art: Art) {
             drawRoundRect(color, Offset(lx - w / 2 - text * 0.45f, ly - text * 0.92f), Size(w + text * 0.9f, text * 1.24f), androidx.compose.ui.geometry.CornerRadius(text * 0.25f))
             with(art) { note(label, lx, ly, text, Paints.Milk, Align.CENTER) }
         }
-        r.onset?.let { if (t >= it) { drawCircle(Paints.Ink, text * 0.48f, Offset(x(it), y(signal.at(it)))); drawCircle(Paints.Milk, text * 0.3f, Offset(x(it), y(signal.at(it))))
+        r.onset?.let { if (it in from..t) { drawCircle(Paints.Ink, text * 0.48f, Offset(x(it), y(signal.at(it)))); drawCircle(Paints.Milk, text * 0.3f, Offset(x(it), y(signal.at(it))))
             with(art) { note("you moved", x(it), y(signal.at(it)) - text * 0.8f, text * 0.9f, Paints.Ink, Align.CENTER, Paints.Milk) } } }
+        // Early-fire made visible: the ghost's jump comes before this dot. A tap's rise is rounded off by us, so it has no finish of its own.
+        r.finished?.takeIf { it in from..t && lane.input != TOUCH_NAME }?.let {
+            val c = Offset(x(it), y(signal.at(it))); val label = "you finished moving"
+            drawCircle(Paints.Ink, text * 0.48f, c); drawCircle(Paints.Marigold, text * 0.3f, c)
+            val lx = (c.x + text * 0.9f).coerceAtMost(at.x + area.width - art.width(label, text * 0.9f, art.body))
+            with(art) { note(label, lx, c.y + text * 1.5f, text * 0.9f, Paints.Ink, Align.LEFT, Paints.Milk) }
+        }
         r.ghostJump?.let { flag(it, "ghost jumps", GREEN, 0) }
         r.jump?.let { j -> flag(j, if (j > r.hurdle.deadline) "you jumped, ${j - r.hurdle.deadline} ms late" else "you jumped", Paints.Vermilion, 1) }
         val head = x(t.coerceIn(from, to))

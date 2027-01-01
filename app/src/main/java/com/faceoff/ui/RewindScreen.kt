@@ -80,7 +80,7 @@ fun RewindScreen(game: Game) {
                 }
             }.semantics { contentDescription = "Your movement, drawn as a curve. " + r.verdictLine() }) {
                 drawRect(Paints.Milk); truckBand(-2f, 12.dp.toPx(), flip = true)
-                with(curves) { curve(log.lanes[lane].signal, r, t.toLong(), Offset(44.dp.toPx(), 15.dp.toPx()), Size(size.width - 88.dp.toPx(), size.height - 76.dp.toPx()), 13.5f.dp.toPx()) }
+                with(curves) { curve(log.lanes[lane], r, t.toLong(), Offset(44.dp.toPx(), 15.dp.toPx()), Size(size.width - 88.dp.toPx(), size.height - 76.dp.toPx()), 13.5f.dp.toPx()) }
             }
         }
         Row(Modifier.align(Alignment.TopCenter).padding(top = 8.dp), Arrangement.spacedBy(10.dp)) {

@@ -163,7 +163,7 @@ class Reel(private val context: Context, private val sound: Sound) {
                     drawInto(Size(w, 1000f)) { with(painter) { race(plan.log.view(m.lane), t, sky = 0.4f, ghost = ghost, vehicles = listOf(m.lane)) } }
                     drawContext.canvas.restore()
                     drawRect(Paints.Milk, Offset(0f, 1000f), Size(w, 620f))
-                    with(curve) { curve(plan.log.lanes[m.lane].signal, m, t, Offset(40f, 1030f), Size(w - 80f, 560f), 34f) }
+                    with(curve) { curve(plan.log.lanes[m.lane], m, t, Offset(40f, 1030f), Size(w - 80f, 560f), 34f) }
                     plate(m.verdictLine())
                     with(art) { sign("Slow motion", w / 2, 150f, 88f, Paints.Milk) }
                 }

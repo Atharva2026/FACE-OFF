@@ -99,7 +99,7 @@ fun winnerOf(scores: List<Score>): Int? {
 fun lagOf(log: RaceLog, lane: Int): Long? {
     val l = log.lanes[lane]
     val lags = judge(detect(l.signal, l.settings), log.hurdlesFor(lane)).mapNotNull { v ->
-        v.jump?.let { it - onset(l.signal, it) }
+        v.jump?.let { it - moveStart(l.signal, it) }
     }.sorted()
     return lags.getOrNull(lags.size / 2)
 }

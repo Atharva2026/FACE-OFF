@@ -16,6 +16,7 @@ data class Rewind(
     val contact: Long,
     val kind: MissKind,
     val onset: Long?,           // when the movement began
+    val finished: Long?,        // when it reached its full height
     val jump: Long?,            // when the race jumped
     val ghostJump: Long?,       // when the tuned setting jumps, on the same signal
     val current: Settings,
@@ -29,6 +30,48 @@ data class Rewind(
 
 /** Below this the face did not really move. */
 private const val MOVED = 0.2f
+/** A drop smaller than this on the way up is a wobble, not a new movement. */
+private const val DIP = 0.1f
+
+/** When the biggest climb in [part] topped out. The highest point won't do: it may be left over from before. */
+private fun climbTop(part: List<Sample>): Long? {
+    var low = Float.MAX_VALUE; var best = MOVED; var at: Long? = null
+    for (s in part) { low = minOf(low, s.v); if (s.v - low > best) { best = s.v - low; at = s.t } }
+    return at
+}
+
+/**
+ * When the movement leading up to [at] began. onset() looks for a fully relaxed face, but real faces often rest well
+ * above zero. So this also walks back down the climb to its lowest point and takes
+ * the last moment within 10% of it, whichever comes later.
+ */
+fun moveStart(signal: List<Sample>, at: Long): Long {
+    var low: Sample? = null
+    for (i in signal.indices.reversed()) {
+        val s = signal[i]
+        if (s.t > at) continue
+        val l = low
+        if (l == null || s.v < l.v) low = s else if (s.v > l.v + DIP) break
+    }
+    // onset() answers `at` itself when the face was never relaxed, which says nothing about the start.
+    val relaxed = onset(signal, at).takeIf { it < at }
+    val bottom = low ?: return at
+    val top = signal.last { it.t <= at }.v
+    val climb = signal.last { it.t in bottom.t..at && (it === bottom || it.v <= bottom.v + (top - bottom.v) * 0.1f) }.t
+    return maxOf(relaxed ?: Long.MIN_VALUE, climb)
+}
+
+/**
+ * When the movement that began at [start] first got within 5% of its full height. It ends once the face is halfway
+ * back down, so a later, bigger movement can't be mistaken for its top.
+ */
+fun finish(signal: List<Sample>, start: Long): Long? {
+    val rest = signal.firstOrNull { it.t >= start }?.v ?: return null
+    var top = rest
+    val movement = signal.filter { it.t >= start }.takeWhile { top = maxOf(top, it.v); top - rest < MOVED || it.v >= (rest + top) / 2 }
+    val peak = movement.maxOf { it.v }
+    return if (peak - rest < MOVED) null else movement.first { it.v >= rest + (peak - rest) * 0.95f }.t
+}
 
 fun rewinds(log: RaceLog, lane: Int, leads: List<Int> = TUNE_LEADS): List<Rewind> {
     val l = log.lanes[lane]
@@ -39,10 +82,10 @@ fun rewinds(log: RaceLog, lane: Int, leads: List<Int> = TUNE_LEADS): List<Rewind
     return own.indices.filter { now[it].fate != Fate.CLEARED }.map { i ->
         val h = own[i]
         val jump = now[i].jump
-        val peak = l.signal.filter { it.t in (h.appears - 200)..(h.deadline + Course.LATE_GRACE_MS) }.maxByOrNull { it.v }
+        val top = climbTop(l.signal.filter { it.t in (h.appears - 200)..(h.deadline + Course.LATE_GRACE_MS) })
         val began = when {
-            jump != null -> onset(l.signal, jump)
-            peak != null && peak.v >= MOVED -> onset(l.signal, peak.t)
+            jump != null -> moveStart(l.signal, jump)
+            top != null -> moveStart(l.signal, top)
             else -> null
         }
         val saved = ghost[i].takeIf { it.fate == Fate.CLEARED }?.jump
@@ -53,7 +96,7 @@ fun rewinds(log: RaceLog, lane: Int, leads: List<Int> = TUNE_LEADS): List<Rewind
             jump != null -> MissKind.SETTING_LATE
             else -> MissKind.SETTING_DEAF
         }
-        Rewind(lane, i, h, contactOf(log.hurdles[i]), kind, began, jump, saved, l.settings, tuned)
+        Rewind(lane, i, h, contactOf(log.hurdles[i]), kind, began, began?.let { finish(l.signal, it) }, jump, saved, l.settings, tuned)
     }
 }
 

@@ -65,6 +65,64 @@ class RaceTest {
         assertEquals("You moved in time. The setting was ${r.jump!! - r.hurdle.deadline} ms late.", r.verdictLine())
     }
 
+    @Test fun earlyFireJumpsBeforeTheMovementIsFinished() {
+        val h = Course.build(11, 5)
+        val log = RaceLog(11, h, listOf(LaneLog("slow", Settings(0.85f), raises(h, 100, 700))))
+        val r = bestRewind(log, 0)!!
+        val top = r.hurdle.appears + 800                                 // where raises() reaches its full height
+        assertTrue("${r.finished} should be just before $top", r.finished!! in top - 70..top + 33)
+        assertTrue(r.ghostJump!! < r.finished!!)
+    }
+
+    @Test fun finishIsTheTopOfThisMovementNotOfALaterBiggerOne() {
+        val signal = listOf(0f, 0.1f, 0.3f, 0.6f, 0.6f, 0.3f, 0.05f, 0.5f, 1f).mapIndexed { i, v -> Sample(i * 100L, v) }
+        assertEquals(300L, finish(signal, 100))
+        assertNull(finish(signal, 5000))
+        assertNull("a wobble is not a movement", finish(listOf(Sample(0, 0f), Sample(100, 0.15f), Sample(200, 0f)), 0))
+    }
+
+    /** Real faces often rest well above zero between movements. */
+    private fun tense(s: List<Sample>, rest: Float = 0.45f) = s.map { it.copy(v = rest + (1 - rest) * it.v) }
+
+    @Test fun aFaceThatNeverRelaxesStillHasAStartAndAFinish() {
+        val h = Course.build(11, 5)
+        val log = RaceLog(11, h, listOf(LaneLog("tense", DefaultSettings, tense(raises(h, 200, 200)))))
+        for (r in rewinds(log, 0)) {
+            assertTrue("began ${r.onset!! - r.hurdle.appears}", r.onset!! - r.hurdle.appears in 130..233)
+            assertTrue("finished ${r.finished!! - r.hurdle.appears}", r.finished!! - r.hurdle.appears in 360..433)
+        }
+        assertTrue(rewinds(log, 0).isNotEmpty())
+    }
+
+    @Test fun aTenseFaceThatMovesLateIsNotToldItMovedInTime() {
+        val h = Course.build(13, 4)
+        val log = RaceLog(13, h, listOf(LaneLog("late", DefaultSettings, tense(raises(h, Course.WINDOW_MS + 80, 100)))))
+        assertTrue(rewinds(log, 0).isNotEmpty() && rewinds(log, 0).all { it.kind == MissKind.PLAYER_LATE })
+    }
+
+    @Test fun lettingGoOfAnOldExpressionIsNotAMovement() {
+        val h = Course.build(14, 1)
+        val a = h[0].appears
+        // Raised well before the window, held, then relaxed inside it, as in a real recorded race.
+        val signal = (0L..Course.endOf(h) step 33).map { t ->
+            Sample(t, when { t < a - 900 -> 0.05f; t < a - 800 -> 0.3f; t < a + 200 -> 0.55f; t < a + 400 -> 0.55f - (t - a - 200) / 500f; else -> 0.15f })
+        }
+        val r = bestRewind(RaceLog(14, h, listOf(LaneLog("held", DefaultSettings, signal))), 0)!!
+        assertEquals(MissKind.NO_MOVE, r.kind)
+        assertNull(r.finished)
+    }
+
+    @Test fun theStartIsWhereTheClimbBeginsNotTheBottomOfALongDip() {
+        val dip = listOf(0.5f, 0.3f, 0.2f, 0.205f, 0.21f, 0.215f, 0.22f, 0.4f, 0.7f, 0.7f).mapIndexed { i, v -> Sample(i * 100L, v) }
+        assertEquals(600L, moveStart(dip, 800))
+    }
+
+    @Test fun aTenseButStillFaceIsNoMovement() {
+        val h = Course.build(14, 3)
+        val log = RaceLog(14, h, listOf(LaneLog("still", DefaultSettings, (0L..12000L step 33).map { Sample(it, 0.5f + 0.02f * (it % 2)) })))
+        assertTrue(rewinds(log, 0).all { it.kind == MissKind.NO_MOVE })
+    }
+
     @Test fun smallMovementIsASettingProblemToo() {
         val h = Course.build(12, 4)
         val log = RaceLog(12, h, listOf(LaneLog("small", DefaultSettings, raises(h, 60, 200, top = 0.45f))))
@@ -84,6 +142,7 @@ class RaceTest {
         val log = RaceLog(14, h, listOf(LaneLog("still", DefaultSettings, (0L..12000L step 33).map { Sample(it, 0.02f) })))
         assertEquals(Score(0, 0, 3, 0), log.scoreOf(0))
         assertEquals(MissKind.NO_MOVE, bestRewind(log, 0)!!.kind)
+        assertNull(bestRewind(log, 0)!!.finished)
     }
 
     @Test fun emptySignalDoesNotCrash() {
