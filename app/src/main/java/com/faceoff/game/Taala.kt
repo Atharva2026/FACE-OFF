@@ -1,7 +1,6 @@
 package com.faceoff.game
 
 import android.os.SystemClock
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -115,13 +114,13 @@ class Taala(private val game: Game) {
             Stage.RELAX -> go(Stage.SECRET)
             Stage.SECRET -> {
                 val got = synchronized(guard) { FaceLock.of(take).also { l -> lock = l; l?.startOf(take)?.let { from -> shots.removeAll { it.t < from } }; take = take.again() } }
-                Log.i(TAG, "secret ${got?.parts?.take(4)?.map { SIGNAL_NAMES[it] }}")
+                game.diary.note(TAG, "secret ${got?.parts?.take(4)?.map { SIGNAL_NAMES[it] }}")
                 if (got == null) unsure("That was too small to see. Use more of your face.") else go(Stage.REST)
             }
             Stage.REST -> go(Stage.AGAIN)
             Stage.AGAIN -> {
                 val m = synchronized(guard) { lock!!.match(take) }
-                Log.i(TAG, "own repeat %.2f".format(m))
+                game.diary.note(TAG, "own repeat %.2f".format(m))
                 if (m >= FaceLock.OPENS) { set(Stage.LOCKED); game.sound.play(Fx.CRASH, 0.5f); game.buzz(90, 255) }
                 else unsure("Your two faces matched ${percent(m)}%, and the lock needs ${percent(FaceLock.OPENS)}%. Try a face you can repeat.")
             }
@@ -135,13 +134,13 @@ class Taala(private val game: Game) {
     private fun unsure(why: String) { note = why; set(Stage.UNSURE); game.sound.play(Fx.TIN) }
 
     private fun open() {
-        Log.i(TAG, "opened on try ${used + 1}, match %.2f".format(best))
+        game.diary.note(TAG, "opened on try ${used + 1}, match %.2f".format(best))
         used++; openedAt = SystemClock.elapsedRealtime(); set(Stage.OPEN); game.sound.play(Fx.HORN); game.buzz(200, 255)
     }
 
     private fun miss() {
         val h = synchronized(guard) { lock!!.hint(take) }
-        Log.i(TAG, "try ${used + 1} missed, match %.2f, hint ${h?.let { SIGNAL_NAMES[it.signal] + if (it.more) " more" else " less" }}".format(best))
+        game.diary.note(TAG, "try ${used + 1} missed, match %.2f, hint ${h?.let { SIGNAL_NAMES[it.signal] + if (it.more) " more" else " less" }}".format(best))
         used++
         note = h?.let { "${if (it.more) "More" else "Less"} of this: ${SIGNAL_NAMES[it.signal].lowercase()}" } ?: ""
         set(if (used >= TRIES) Stage.SHUT else Stage.MISSED); game.sound.play(Fx.CRASH, 0.4f); game.buzz(120, 200)

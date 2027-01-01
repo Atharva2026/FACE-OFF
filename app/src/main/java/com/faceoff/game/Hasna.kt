@@ -1,7 +1,6 @@
 package com.faceoff.game
 
 import android.os.SystemClock
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -48,6 +47,8 @@ class Hasna(private val game: Game) {
     private val smiling = BooleanArray(2)
     private val caught = arrayOfNulls<SeatFace>(2)
     private val peak = FloatArray(2)
+    private val best = FloatArray(2)
+    private var hitAt = 0L
     @Volatile private var paused = false
     private var spent = 0L; private var waited = 0L; private var last = 0L; private var nextJoke = 0L
 
@@ -72,10 +73,13 @@ class Hasna(private val game: Game) {
         set(Stage.RELAX); game.sound.play(Fx.TIN); say("Straight faces, please. No smiling.")
     }
 
-    /** Ask the model for lines ahead of time. Nobody waits for them: written jokes fill every gap. */
+    /**
+     * Ask the model for lines ahead of time, and never during a game: writing halves the camera rate.
+     * Nobody waits for them, because written jokes fill every gap.
+     */
     private fun gather() {
         if (stocking?.isActive == true || !game.flags[Flag.AI]) return
-        stocking = scope.launch { var tries = 0; while (stock.size < 3 && tries++ < 8) { kotlinx.coroutines.delay(300); game.narrator.excuse(true)?.let { stock += it } } }
+        stocking = scope.launch { var tries = 0; while (live != Stage.PLAY && stock.size < 4 && tries++ < 10) { kotlinx.coroutines.delay(300); game.narrator.excuse(true)?.let { stock += it } } }
     }
 
     private fun say(text: String) { game.sound.voiceOn = game.flags[Flag.VOICE]; game.sound.say(text) }
@@ -86,12 +90,14 @@ class Hasna(private val game: Game) {
         synchronized(guard) {
             val ref = refs[lane]
             when (live) {
-                Stage.RELAX -> { smiling[lane] = smileOf(f.shapes) > StraightFace.ALREADY; if (!smiling[lane] || waited >= PATIENCE) ref.relax(f.shapes) }
+                Stage.RELAX -> { ref.watch(f.shapes); smiling[lane] = smileOf(f.shapes) > StraightFace.ALREADY; if (!smiling[lane] || waited >= PATIENCE) ref.relax(f.shapes) }
                 Stage.PLAY -> {
                     if (paused || hit != 0) return
                     peak[lane] = maxOf(peak[lane], ref.level(f.shapes))
-                    if (ref.push(t, f.shapes)) { caught[lane] = f; hit = hit or (1 shl lane) }
+                    if (ref.push(t, f.shapes)) { caught[lane] = f; best[lane] = ref.level(f.shapes); hitAt = t; hit = hit or (1 shl lane) }
                 }
+                // A laugh keeps growing after it is caught, so the proof is the biggest smile of the next second.
+                Stage.OVER -> if (hit and (1 shl lane) != 0 && t - hitAt < 1000) { val l = ref.level(f.shapes); if (l > best[lane]) { best[lane] = l; caught[lane] = f } }
                 else -> Unit
             }
         }
@@ -108,7 +114,7 @@ class Hasna(private val game: Game) {
             early = if (waited < PATIENCE) game.people.filter { smiling[it] } else emptyList()
             if (early.isNotEmpty()) { waited += dt; return }
             spent += dt; progress = (spent.toFloat() / s.ms).coerceIn(0f, 1f); left = ((s.ms - spent + 999) / 1000).toInt().coerceAtLeast(1)
-            if (spent >= s.ms) { Log.i(TAG, "rest ${game.people.map { "%.2f".format(refs[it].rest) }}"); set(Stage.PLAY); nextJoke = 900; game.sound.play(Fx.DHA); game.buzz(40, 180) }
+            if (spent >= s.ms) { game.diary.note(TAG, "rest ${game.people.map { "%.2f".format(refs[it].rest) }}"); set(Stage.PLAY); nextJoke = 900; game.sound.play(Fx.DHA); game.buzz(40, 180) }
             return
         }
         spent += dt
@@ -124,18 +130,17 @@ class Hasna(private val game: Game) {
         joke = own?.let { "$it." } ?: deck.removeFirst(); fresh = own != null; told++
         // Longer lines get longer, and everyone gets a silence afterwards. The silence does most of the work.
         nextJoke = spent + 3200 + joke.length * 62L
-        Log.i(TAG, "joke $told${if (fresh) " (model)" else ""}: $joke | camera %.0f fps".format(game.tracker.stats.cameraFps))
+        game.diary.note(TAG, "joke $told${if (fresh) " (model)" else ""}: $joke | camera %.0f fps".format(game.tracker.stats.cameraFps))
         game.sound.play(Fx.TIN, 0.7f); say(if (fresh) "Breaking news. $joke" else joke)
-        gather()
     }
 
     private fun over() {
         val who = synchronized(guard) { game.people.filter { hit and (1 shl it) != 0 }.toSet() }
         laughed = who; seconds = (spent / 1000).toInt().coerceAtLeast(1)
         if (who.size < game.people.size) wins = wins.mapIndexed { i, w -> if (i in game.people && i !in who) w + 1 else w }
-        Log.i(TAG, "over after $seconds s and $told jokes, laughed $who, most smile ${game.people.map { "%.2f".format(peak[it]) }}")
+        game.diary.note(TAG, "over after $seconds s and $told jokes, laughed $who, most smile ${game.people.map { "%.2f".format(peak[it]) }}")
         overAt = SystemClock.elapsedRealtime(); set(Stage.OVER)
-        game.sound.play(if (who.isEmpty()) Fx.HORN else Fx.CRASH); game.buzz(200, 255); say(verdict())
+        game.sound.play(if (who.isEmpty()) Fx.HORN else Fx.CRASH); game.buzz(200, 255); say(verdict()); gather()
     }
 
     fun verdict(): String {

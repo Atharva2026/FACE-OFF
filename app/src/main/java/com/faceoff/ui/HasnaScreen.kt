@@ -92,6 +92,8 @@ private fun Studio(game: Game) {
 private fun Side(game: Game, lane: Int, modifier: Modifier) {
     val h = game.hasna; val masks = remember { MaskPainter() }; val clock = rememberClock(); val art = LocalArt.current
     val color = Paints.lane(lane); val solo = game.people.size == 1
+    var here by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { while (true) { here = game.faceSeen(lane); kotlinx.coroutines.delay(200) } }
     Box(modifier.clipToBounds()) {
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = "${Hasna.side(lane)} player's mask" }) {
             val t = clock.value; val s = h.stage; val over = s == Stage.OVER
@@ -103,13 +105,13 @@ private fun Side(game: Game, lane: Int, modifier: Modifier) {
             val live = if (game.faceSeen(lane)) game.tracker.latest?.seats?.getOrNull(lane) else null
             val face = if (lost) h.proof(lane) ?: live else live
             val shake = if (lost && motionOn) sin(since * 34f) * 9.dp.toPx() * (1f - since / 2.5f).coerceIn(0f, 1f) else 0f
-            val area = Rect(size.width * (if (solo) 0.25f else 0.14f), size.height * 0.33f + shake, size.width * (if (solo) 0.75f else 0.86f), size.height * (if (s == Stage.PLAY || s == Stage.RELAX) 0.97f else 0.84f) + shake)
-            with(masks) { if (face != null) mask(face, area, color, h.shown(lane), if (over) (if (lost) 1 else 0) else h.silly, if (motionOn) t else 0f) else emptyMask(area, color) }
-            if (s != Stage.START) gauge(if (lane == 0) 40.dp.toPx() else size.width - 60.dp.toPx(), if (s == Stage.PLAY) h.shown(lane) else if (lost) 1.1f else 0f, color)
-            if (s != Stage.START) with(art) { note("Smile", if (lane == 0) 50.dp.toPx() else size.width - 50.dp.toPx(), size.height * 0.78f + 20.dp.toPx(), 15.dp.toPx(), Paints.Milk, Align.CENTER, Paints.Ink) }
+            val area = Rect(size.width * (if (solo) 0.25f else 0.14f), size.height * 0.33f + shake, size.width * (if (solo) 0.75f else 0.86f), size.height * (if (s == Stage.PLAY || s == Stage.RELAX) 0.97f else 0.80f) + shake)
+            with(masks) { if (face != null) mask(face, area, color, h.shown(lane), if (over) 0 else h.silly, if (motionOn) t else 0f) else emptyMask(area, color) }
+            if (s != Stage.START) gauge(if (lane == 0) 40.dp.toPx() else size.width - 60.dp.toPx(), if (over) (if (lost) 1.1f else 0f) else h.shown(lane), color)
+            if (s != Stage.START && !over) with(art) { note("Smile", if (lane == 0) 50.dp.toPx() else size.width - 50.dp.toPx(), size.height * 0.78f + 20.dp.toPx(), 15.dp.toPx(), Paints.Milk, Align.CENTER, Paints.Ink) }
             drawRect(Paints.Ink, Offset(if (lane == 0) size.width - 3.dp.toPx() else 0f, 0f), Size(if (solo) 0f else 3.dp.toPx(), size.height))
         }
-        if (h.stage == Stage.START && !game.faceSeen(lane)) Panel(Modifier.align(Alignment.Center).padding(top = 60.dp), band = null, pad = 8.dp) { Txt("Nobody here yet", bold = true) }
+        if (h.stage == Stage.START && !here) Panel(Modifier.align(Alignment.Center).padding(top = 60.dp), band = null, pad = 8.dp) { Txt("Nobody here yet", bold = true) }
     }
 }
 
@@ -123,5 +125,8 @@ private fun DrawScope.gauge(x: Float, level: Float, color: androidx.compose.ui.g
 
 /** Flower petals thrown over a winner. */
 internal fun DrawScope.confetti(since: Float) {
-    for (i in 0 until 30) { val f = (since * 0.42f + i * 0.0331f) % 1f; drawCircle(listOf(Paints.Rani, Paints.Milk, Paints.Vermilion, Paints.Parrot)[i % 4], (4 + i % 3 * 1.5f).dp.toPx(), Offset((i * 97 % 101) / 101f * size.width, f * size.height * 1.1f - 20)) }
+    for (i in 0 until 30) { val f = (since * 0.42f + scatter(i + 50)) % 1f; drawCircle(listOf(Paints.Rani, Paints.Milk, Paints.Vermilion, Paints.Parrot)[i % 4], (4 + i % 3 * 1.5f).dp.toPx(), Offset(scatter(i) * size.width, f * size.height * 1.1f - 20)) }
 }
+
+/** The same scattered 0..1 value for the same number, every frame. */
+private fun scatter(i: Int): Float { val x = sin(i * 12.9898f) * 43758.547f; return x - kotlin.math.floor(x) }

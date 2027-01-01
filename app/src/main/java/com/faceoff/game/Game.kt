@@ -18,6 +18,7 @@ import com.faceoff.input.FaceFrame
 import com.faceoff.input.FaceTracker
 import com.faceoff.input.RoomMic
 import com.faceoff.replay.BOT_NAME
+import com.faceoff.replay.Diary
 import com.faceoff.replay.RaceStore
 import com.faceoff.replay.TOUCH_NAME
 import com.faceoff.voice.Call
@@ -69,6 +70,7 @@ class Game(private val context: Context) {
     val narrator = Narrator(context)
     val tracker = FaceTracker(context)
     val store = RaceStore(context)
+    val diary = Diary(context)
     val gestures = GestureStore(context)
     val mic = RoomMic()
     val swarm = Swarm()

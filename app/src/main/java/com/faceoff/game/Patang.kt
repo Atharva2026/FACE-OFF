@@ -1,7 +1,6 @@
 package com.faceoff.game
 
 import android.os.SystemClock
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -100,7 +99,7 @@ class Patang(private val game: Game) {
             return say(faces.joinToString(" ") { l -> (if (faces.size == 1) "" else "${Hasna.side(l)} player: ") + game.players[l].asked.say + "." } + " As far as you can, and hold it.")
         }
         val bad = synchronized(guard) { faces.filter { !reach[it].finish() }.toSet() }
-        Log.i(TAG, "warm-up ${faces.map { game.players[it].asked }}, faint $bad")
+        game.diary.note(TAG, "warm-up ${faces.map { game.players[it].asked }}, faint $bad")
         if (bad.isEmpty()) fly() else { clear(); faint = bad; game.sound.play(Fx.TIN) }
     }
 
@@ -110,7 +109,7 @@ class Patang(private val game: Game) {
         val e = f.step(dt, level)
         if (f.phase == KiteFight.Phase.PECH) { val b = (f.spent / 1000).toInt(); if (b != beat) { beat = b; game.sound.play(Fx.TIN, 0.6f) } } else beat = 0
         if (e == null) return
-        if (e is Event.Shock || e is Event.Cut || e == Event.Level) Log.i(TAG, "round ${f.round}: $e, wire %.2f, heights %.2f %.2f, score ${f.score.toList()}".format(f.wire, f.height[0], f.height[1]))
+        if (e is Event.Shock || e is Event.Cut || e == Event.Level) game.diary.note(TAG, "round ${f.round}: $e, wire %.2f, heights %.2f %.2f, score ${f.score.toList()}, camera %.0f fps".format(f.wire, f.height[0], f.height[1], game.tracker.stats.cameraFps))
         when (e) {
             Event.Cross -> { game.sound.play(Fx.DHA); game.buzz(30, 140) }
             is Event.Shock -> { news = if (e.lanes.size == 2) "Both kites hit the wire" else "${name(e.lanes[0])} touched the wire"; game.sound.play(Fx.ZAP); game.buzz(160, 255); say(if (e.lanes.size == 2) "Both hit the wire!" else "$news!") }

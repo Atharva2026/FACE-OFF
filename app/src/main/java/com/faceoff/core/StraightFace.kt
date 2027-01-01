@@ -24,6 +24,9 @@ class StraightFace {
     /** The level for the bar on screen, steadied. */
     val shown: Float get() = smooth
 
+    /** Before the game: how close this face already is to a smile. */
+    fun watch(x: FloatArray) { smooth += (smileOf(x) / ALREADY - smooth) * 0.45f }
+
     /** True once the smile has lasted. A twitch or one bad frame is not a laugh. */
     fun push(t: Long, x: FloatArray): Boolean {
         val l = level(x); smooth += (l - smooth) * 0.45f
