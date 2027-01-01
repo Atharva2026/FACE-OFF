@@ -123,12 +123,12 @@ private fun Rooftops(game: Game) {
         }
 
         // Each side's own instruction sits over its own roof.
-        for (lane in faces) Box(Modifier.align(if (lane == 0) Alignment.BottomStart else Alignment.BottomEnd).padding(start = 34.dp, end = 34.dp, bottom = 24.dp).width(250.dp), if (lane == 0) Alignment.BottomStart else Alignment.BottomEnd) {
+        for (lane in game.people) Box(Modifier.align(if (lane == 0) Alignment.BottomStart else Alignment.BottomEnd).padding(start = 34.dp, end = 34.dp, bottom = 24.dp).width(250.dp), if (lane == 0) Alignment.BottomStart else Alignment.BottomEnd) {
             val pl = game.players[lane]
             when {
-                s == Stage.START -> Panel(band = null, pad = 6.dp) { if (!seen[lane] && game.mode == Mode.FACES) Txt("Nobody here yet", size = 14.sp); Txt(pl.asked.say, bold = true, size = 16.sp, lines = 1); TextButton("Change") { pl.asked = pl.asked.next } }
-                s == Stage.STRETCH -> Sign("${pl.asked.say}!", size = 26.sp, maxWidth = 250.dp)
-                s == Stage.FIGHT && phase != Phase.AFTER -> Panel(band = null, pad = 5.dp) { Txt(when (advice[lane]) { KiteFight.Advice.UP -> "Higher! ${pl.asked.say}"; KiteFight.Advice.GOOD -> "Good. Hold it there"; else -> "Too high! Do it less" }, bold = true, size = 15.sp, lines = 1) }
+                s == Stage.START && lane in faces -> Panel(band = null, pad = 6.dp) { if (!seen[lane] && game.mode == Mode.FACES) Txt("Nobody here yet", size = 14.sp); Txt(pl.asked.say, bold = true, size = 16.sp, lines = 1); TextButton("Change") { pl.asked = pl.asked.next } }
+                s == Stage.STRETCH && lane in faces -> Sign("${pl.asked.say}!", size = 26.sp, maxWidth = 250.dp)
+                s == Stage.FIGHT && phase != Phase.AFTER -> Panel(band = null, pad = 5.dp) { Txt(when (advice[lane]) { KiteFight.Advice.UP -> "Higher! ${if (lane in faces) pl.asked.say else "Slide up here"}"; KiteFight.Advice.GOOD -> "Good. Hold it there"; else -> if (lane in faces) "Too high! Do it less" else "Too high! Slide down" }, bold = true, size = 15.sp, lines = 1) }
             }
         }
 

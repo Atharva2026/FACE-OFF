@@ -1,6 +1,6 @@
 # FaceOff
 
-A hands-free hurdle race for one phone and two players. Each player teaches the phone a movement their face can make, then uses it to jump. After a race, the phone replays your own movement against 68 settings and offers you one that fits better.
+Four games you play with your face, on one phone, mostly two at a time. In the main one, a hurdle race, each player teaches the phone a movement their face can make, then uses it to jump. After a race, the phone replays your own movement against 68 settings and offers you one that fits better.
 
 Everything runs on the phone. There is no account or server, and camera pictures are never saved or sent.
 
@@ -36,7 +36,7 @@ Run the tests with:
 
 ## The demo, screen by screen
 
-1. **Start:** choose Face vs face, Face vs bot or Touch duel. Touch duel needs no camera.
+1. **Start:** tap the **Race** poster, then choose Face vs face, Face vs bot or Touch duel. Touch duel needs no camera.
 2. **Teach:** each half of the screen tells its own player what to do. The left player raises their eyebrows and the right player opens their mouth, and **Change** picks another movement or one of their own. They relax, do it three times on the drum, then say their name, so talking never makes them jump. The bar at the side follows their movement from the start. If the phone didn't see the movement it asked for, it says so.
 3. **Race:** five hurdles. Move while the painted zone is under you.
 4. **Rewind:** slow motion over the hurdle you hit, with your own movement drawn below. Drag to scrub.
@@ -56,15 +56,33 @@ These areas are invisible. Press and hold them.
 
 If the camera fails or a face leaves the frame, the race pauses and offers touch instead.
 
-Each feature has a switch in the **Garage** (top left of the start screen). Turn one off and the rest keeps working. The Garage also shows your test numbers, counted only from real face races saved on that phone.
+Each feature has a switch in the **Garage** (bottom left of the start screen). Turn one off and the rest keeps working. The Garage also shows your test numbers, counted only from real face races saved on that phone.
 
-## Two more things one movement can do
+## The other games
 
-Both are on the start screen, and both have a switch in the Garage.
+Each has a poster on the start screen and a switch in the Garage.
+
+**Hasna Mana Hai** means "no laughing". The phone reads out jokes, both masks get sillier with each one, and the first player to smile loses. A smile is measured from that player's own resting face and has to last 200 ms, so a twitch doesn't count. If someone is close to smiling, the phone says so. Hiding pauses the game. Most jokes are written in [Jokes.kt](app/src/main/java/com/faceoff/voice/Jokes.kt), and up to two a game come from the language model. Two people or one can play. It needs the camera, so it has no touch version.
+
+**Patang** is a kite fight. How far you move is how high your kite flies, measured against the biggest movement you made in a 7-second warm-up, so a small movement can fly as high as a big one. When the strings cross, the higher kite cuts the other, but touching the electric wire burns yours. First to three. Play with two faces, against the phone, or by touch.
+
+Two people have played both by face. They found Patang fun and clear. They didn't find the first set of jokes funny, and the new set hasn't been tried yet.
+
+**Taala** is a face lock for two people. One person pulls a secret face twice, and it becomes the lock. The other sees only the painted mask doing it and gets three tries to copy it. The match is measured from each person's own relaxed face, so two different faces can be compared. The secret is kept in memory and forgotten when you leave. It is a game, not security. The bar is 60%. Between two people, a good copy scored 65% and another 88%, a weak copy 46% and a wrong face 42%. That is four tries by one pair, so expect to adjust it.
+
+## Awaaz
 
 **Awaaz** speaks for you. Four words light up in turn, and the taught movement says the lit one aloud. It uses the last movement taught in the first seat and the setting auto-tune found for it, so the race doubles as the setup. Words can also be tapped. It has not been tried with anyone who needs it, so don't claim that it helps patients.
 
-**Taala** is a face lock for two people. One person pulls a secret face twice, and it becomes the lock. The other sees only the painted mask doing it and gets three tries to copy it. The match is measured from each person's own relaxed face, so two different faces can be compared. The secret is kept in memory and forgotten when you leave. It is a game, not security. The bar is 60%. Between two people, a good copy scored 65% and another 88%, a weak copy 46% and a wrong face 42%. That is four tries by one pair, so expect to adjust it.
+It is a button at the bottom of the start screen.
+
+## Testing with people
+
+Hasna Mana Hai, Patang and Taala write their scores and timings to a text file on the phone. It holds no pictures, sound or names:
+
+```
+adb shell cat /sdcard/Android/data/com.faceoff/files/play.txt
+```
 
 ## Things to add
 

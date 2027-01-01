@@ -12,6 +12,7 @@ import com.faceoff.core.smileOf
 import com.faceoff.input.SeatFace
 import com.faceoff.voice.Fx
 import com.faceoff.voice.JOKES
+import com.faceoff.voice.tease
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -30,6 +31,8 @@ class Hasna(private val game: Game) {
     /** True when the model on this phone made up the joke on screen. */
     var fresh by mutableStateOf(false); private set
     var told by mutableIntStateOf(0); private set
+    /** What the phone says to a player who is about to go. */
+    var aside by mutableStateOf(""); private set
     /** Who laughed. Empty after a game that nobody lost. */
     var laughed by mutableStateOf<Set<Int>>(emptySet()); private set
     var seconds by mutableIntStateOf(0); private set
@@ -51,6 +54,7 @@ class Hasna(private val game: Game) {
     private var hitAt = 0L
     @Volatile private var paused = false
     private var spent = 0L; private var waited = 0L; private var last = 0L; private var nextJoke = 0L
+    private var quietFrom = 0L; private var teasedAt = 0; private var teases = 0
 
     private val scope = MainScope()
     private var stocking: Job? = null
@@ -63,7 +67,7 @@ class Hasna(private val game: Game) {
 
     private fun set(s: Stage) { stage = s; live = s; spent = 0; waited = 0; progress = 0f; early = emptyList(); smiling.fill(false); left = ((s.ms + 999) / 1000).toInt(); last = SystemClock.elapsedRealtime() }
 
-    fun clear() { stocking?.cancel(); stocking = null; synchronized(guard) { refs = List(2) { StraightFace() }; caught.fill(null) }; hit = 0; laughed = emptySet(); told = 0; joke = ""; fresh = false; away = false; set(Stage.START) }
+    fun clear() { stocking?.cancel(); stocking = null; synchronized(guard) { refs = List(2) { StraightFace() }; caught.fill(null) }; hit = 0; laughed = emptySet(); told = 0; joke = ""; aside = ""; teasedAt = 0; teases = 0; fresh = false; away = false; set(Stage.START) }
     fun open() { wins = listOf(0, 0); clear(); gather() }
 
     fun begin(m: Mode) { game.seat(m); wins = listOf(0, 0); again() }
@@ -74,7 +78,7 @@ class Hasna(private val game: Game) {
     }
 
     /**
-     * Ask the model for lines ahead of time, and never during a game: writing halves the camera rate.
+     * Ask the model for lines between games, so it never competes with the camera for the graphics chip.
      * Nobody waits for them, because written jokes fill every gap.
      */
     private fun gather() {
@@ -118,18 +122,26 @@ class Hasna(private val game: Game) {
             return
         }
         spent += dt
-        if (spent < nextJoke) return
+        if (spent < nextJoke) {
+            // The phone catches somebody holding it in, once the joke has been said.
+            val near = game.people.firstOrNull { shown(it) > NEARLY }
+            if (near != null && teasedAt != told && teases < 3 && spent > quietFrom) {
+                teasedAt = told; aside = tease(if (game.people.size == 1) "Player" else "${side(near)} player", teases++); nextJoke = maxOf(nextJoke, spent + 3200)
+                game.diary.note(TAG, "teased ${side(near)} at %.2f".format(shown(near))); say(aside)
+            }
+            return
+        }
         if (told >= JOKES_A_GAME) return over()
         tell()
     }
 
     private fun tell() {
-        // The first line is always a written one. After that the model's own lines go first when it has any.
-        val own = if (told > 0) stock.removeFirstOrNull() else null
+        // Two of the model's own lines a game. They are odd more than funny, so the written ones carry it.
+        val own = if (told == 2 || told == 5) stock.removeFirstOrNull() else null
         if (deck.isEmpty()) deck = ArrayDeque(JOKES.shuffled())
         joke = own?.let { "$it." } ?: deck.removeFirst(); fresh = own != null; told++
         // Longer lines get longer, and everyone gets a silence afterwards. The silence does most of the work.
-        nextJoke = spent + 3200 + joke.length * 62L
+        aside = ""; quietFrom = spent + 600 + joke.length * 62L; nextJoke = quietFrom + 2600
         game.diary.note(TAG, "joke $told${if (fresh) " (model)" else ""}: $joke | camera %.0f fps".format(game.tracker.stats.cameraFps))
         game.sound.play(Fx.TIN, 0.7f); say(if (fresh) "Breaking news. $joke" else joke)
     }
@@ -156,5 +168,5 @@ class Hasna(private val game: Game) {
     /** The presenter's corner. */
     fun skip(): Boolean = when (stage) { Stage.PLAY, Stage.RELAX -> { over(); true }; else -> false }
 
-    companion object { const val JOKES_A_GAME = 8; private const val PATIENCE = 8000L; private const val TAG = "Hasna"; fun side(lane: Int) = if (lane == 0) "Left" else "Right" }
+    companion object { const val JOKES_A_GAME = 8; private const val NEARLY = 0.5f; private const val PATIENCE = 8000L; private const val TAG = "Hasna"; fun side(lane: Int) = if (lane == 0) "Left" else "Right" }
 }

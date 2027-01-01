@@ -67,8 +67,8 @@ private fun Studio(game: Game) {
             if (s == Stage.PLAY && !h.away) {
                 if (h.joke.isEmpty()) Sign("Shhh...", size = 46.sp)
                 else Panel(Modifier.width(600.dp), band = Paints.Vermilion, pad = 9.dp) {
-                    Txt(h.joke, Modifier.fillMaxWidth(), bold = true, size = 25.sp, align = TextAlign.Center)
-                    if (h.fresh) Txt("The phone just made this one up", Modifier.fillMaxWidth(), size = 14.sp, align = TextAlign.Center)
+                    Txt(h.aside.ifEmpty { h.joke }, Modifier.fillMaxWidth(), bold = true, size = 25.sp, align = TextAlign.Center)
+                    if (h.fresh && h.aside.isEmpty()) Txt("The phone just made this one up", Modifier.fillMaxWidth(), size = 14.sp, align = TextAlign.Center)
                 }
             }
         }
