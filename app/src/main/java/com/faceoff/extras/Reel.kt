@@ -160,7 +160,7 @@ class Reel(private val context: Context, private val sound: Sound) {
                 else {
                     val ghost = if (m.ghostJump != null) plan.log.view(m.lane, m.tuned).lanes[0] else null
                     drawContext.canvas.save(); drawContext.canvas.clipRect(0f, 0f, w, 1000f)
-                    drawInto(Size(w, 1000f)) { with(painter) { race(plan.log.view(m.lane), t, sky = 0.3f, ghost = ghost, vehicles = listOf(m.lane)) } }
+                    drawInto(Size(w, 1000f)) { with(painter) { race(plan.log.view(m.lane), t, sky = 0.4f, ghost = ghost, vehicles = listOf(m.lane)) } }
                     drawContext.canvas.restore()
                     drawRect(Paints.Milk, Offset(0f, 1000f), Size(w, 620f))
                     with(curve) { curve(plan.log.lanes[m.lane].signal, m, t, Offset(40f, 1030f), Size(w - 80f, 560f), 34f) }
@@ -205,7 +205,8 @@ class Reel(private val context: Context, private val sound: Sound) {
         sunburst(Offset(size.width / 2, size.height * 0.45f), Paints.Rani, androidx.compose.ui.graphics.Color(0xFFF0337F), s * 14)
         val w = plan.round.winner
         with(art) {
-            sign(if (w == null) "A draw!" else "${plan.round.named(w).removePrefix("The ").replaceFirstChar { it.uppercase() }} wins!", size.width / 2, size.height * 0.45f, 150f, Paints.Marigold)
+            val title = if (w == null) "A draw!" else "${plan.round.named(w).removePrefix("The ").replaceFirstChar { it.uppercase() }} wins!"
+            sign(title, size.width / 2, size.height * 0.45f, minOf(150f, 150f * size.width * 0.84f / width(title, 150f)), Paints.Marigold)
             sign("FaceOff", size.width / 2, size.height * 0.58f, 120f, Paints.Milk)
             note("The game learns you", size.width / 2, size.height * 0.64f, 60f, Paints.Milk, com.faceoff.ui.Align.CENTER)
         }
@@ -229,7 +230,9 @@ class Reel(private val context: Context, private val sound: Sound) {
         fun line(c: Call, i: Int) = LINES.filter { it.call == c }.let { it[i % it.size] }
         if (plan.miss != null) put(sound.fileFor(line(Call.CRASH, plan.log.seed)), 4.7f, 1f)
         put(sound.fileFor(line(Call.FINISH, plan.log.seed)), 10.4f, 1f)
-        return ShortArray(bus.size) { (bus[it].coerceIn(-32000f, 32000f)).toInt().toShort() }
+        // Turn the whole mix down if its loudest moment would clip.
+        val gain = minOf(1f, 26000f / (bus.maxOfOrNull { kotlin.math.abs(it) } ?: 0f).coerceAtLeast(1f))
+        return ShortArray(bus.size) { (bus[it] * gain).toInt().toShort() }
     }
 
     private class Packet(val data: java.nio.ByteBuffer, val timeUs: Long)

@@ -67,7 +67,7 @@ fun RewindScreen(game: Game) {
                 drawContext.canvas.save(); drawContext.canvas.clipRect(0f, 0f, size.width, size.height)
                 val l = scene.lanes[0]; val ms = t.toLong()
                 val now = RaceView(scene.base, listOf(LaneView(l.hurdles, l.jumps, l.outcomes, log.lanes[lane].signal.at(ms), l.on)))
-                with(painter) { race(now, ms, sky = 0.24f, ghost = ghost, vehicles = listOf(lane)) }
+                with(painter) { race(now, ms, sky = 0.42f, ghost = ghost, vehicles = listOf(lane)) }
                 drawContext.canvas.restore()
             }
             Canvas(Modifier.fillMaxWidth().weight(0.62f).pointerInput(r) {
@@ -88,7 +88,7 @@ fun RewindScreen(game: Game) {
                 PlateButton(VEHICLES[i], color = if (i == lane) Paints.lane(i) else lerp(Paints.lane(i), Paints.Ink, 0.55f), size = 16.sp, slim = true) { game.rewindLane = i }
         }
         Row(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets(left = 40.dp, right = 40.dp, bottom = 8.dp)).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Txt(r.verdictLine(), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, size = 21.sp, bold = true, color = if (r.kind <= MissKind.SETTING_DEAF) Color(0xFFB81F10) else Paints.Ink)
+            Txt(r.verdictLine(), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, size = 18.sp, bold = true, color = if (r.kind <= MissKind.SETTING_DEAF) Color(0xFFB81F10) else Paints.Ink)
             if (game.flags[Flag.TUNE]) PlateButton("Find a better setting", size = 19.sp, slim = true) { game.openTune(lane) }
             else PlateButton("See the results", size = 19.sp, slim = true) { game.go(Screen.RESULTS) }
         }
@@ -139,9 +139,9 @@ fun TuneScreen(game: Game) {
                     if (flip.value == 1f) { ring(v.current.on, v.current.leadMs, true); ring(v.pick.settings.on, v.pick.settings.leadMs, false) }
                 }
             }
-            val better = v.pick.score.cost < v.now.cost && v.pick.score.cleared >= v.now.cleared
+            val better = v.pick.score.cost < v.now.cost && v.pick.score.cleared >= v.now.cleared && v.pick.score.cleared > 0
             Panel(Modifier.width(276.dp).align(Alignment.CenterVertically), band = Paints.lane(v.lane), pad = 11.dp) {
-                Sign(if (better) "This one fits" else "Yours is best", size = 26.sp, color = Paints.lane(v.lane), maxWidth = 246.dp)
+                Sign(if (better) "This one fits" else if (v.pick.score.cleared == 0) "No setting helps" else "Yours is best", size = 26.sp, color = Paints.lane(v.lane), maxWidth = 246.dp)
                 Txt("${VEHICLES[v.lane]}, out of ${v.now.cleared + v.now.late + v.now.noJump} hurdles", size = 14.sp)
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp)) { Spacer(Modifier.weight(1f)); Txt("Yours", Modifier.width(60.dp), bold = true, size = 15.sp, align = androidx.compose.ui.text.style.TextAlign.End); Txt("New", Modifier.width(54.dp), bold = true, size = 15.sp, align = androidx.compose.ui.text.style.TextAlign.End) }
                 fun Score.rows() = listOf("Cleared" to cleared, "Late" to late, "No jump" to noJump, "Accidental" to accidental)

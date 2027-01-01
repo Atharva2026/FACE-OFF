@@ -6,7 +6,7 @@ enum class Call(val priority: Int) { CLEAR(0), BOTH_CLEAR(1), NEAR_MISS(2), CRAS
 class Line(val id: String, val call: Call, val text: String)
 
 /**
- * 44 lines. Each is spoken by the phone until someone records it: put a WAV called <id>.wav in
+ * 42 lines. Each is spoken by the phone until someone records it: put a WAV called <id>.wav in
  * app/src/main/assets/clips and it is used instead. None of them mentions looks, faces or disability.
  */
 val LINES: List<Line> = buildList {

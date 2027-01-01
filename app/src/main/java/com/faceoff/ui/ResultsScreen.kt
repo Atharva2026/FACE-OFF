@@ -49,9 +49,9 @@ fun ResultsScreen(game: Game) {
                 Canvas(Modifier.fillMaxSize()) {
                     val t = (clock.value * 1000).toLong(); val who = if (w == null) listOf(0, 1) else listOf(w)
                     for ((n, i) in who.withIndex()) {
-                        val k = minOf(size.width / (if (who.size == 1) 112f else 150f), size.height / 128f)
+                        val k = minOf(size.width / (if (who.size == 1) 112f else 212f), size.height / 128f)
                         val hop = kotlin.math.abs(kotlin.math.sin(clock.value * 3.2f + n)) * 16 * k
-                        val x = if (who.size == 1) size.width / 2 else size.width * (0.3f + 0.42f * n)
+                        val x = if (who.size == 1) size.width / 2 else size.width * (0.26f + 0.49f * n)
                         drawOval(Paints.Ink.copy(alpha = 0.35f), Offset(x - 46 * k, size.height * 0.95f - 4 * k), Size(92 * k, 9 * k))
                         translate(x, size.height * 0.95f - hop) { scaleBy(k) { with(painter) { vehicle(i, t, hop / (16 * k), 0f, false) } } }
                     }
@@ -74,7 +74,7 @@ fun ResultsScreen(game: Game) {
                     if (game.flags[Flag.ROAR] || game.flags[Flag.SWARM]) PlateButton("One last hurdle", color = Paints.Vermilion, size = 16.sp, slim = true) { game.go(Screen.ROAR) }
                     PlateButton("New players", color = Paints.Cobalt, size = 16.sp, slim = true) { game.go(Screen.ATTRACT) }
                     if (game.flags[Flag.REEL]) PlateButton("Make the reel", color = Paints.Parrot, size = 16.sp, slim = true) { reel = true }
-                    if (game.people.any { round.scores[it].cost > 0 }) PlateButton(if (game.coachBusy) "Thinking" else "Why did I lose?", color = Paints.Marigold, size = 16.sp, slim = true, enabled = !game.coachBusy) { game.askCoach() }
+                    if (game.people.any { round.scores[it].cost > 0 }) PlateButton(if (game.coachBusy) "Thinking" else if (w == null) "What went wrong?" else "Why did I lose?", color = Paints.Marigold, size = 16.sp, slim = true, enabled = !game.coachBusy) { game.askCoach() }
                     PlateButton("Race again", color = Paints.Night, size = 16.sp, slim = true) { game.race(true) }
                 }
             }
@@ -113,7 +113,7 @@ private fun BoxScope.ReelDialog(game: Game, close: () -> Unit) {
         catch (e: Throwable) { android.util.Log.e("Reel", "encode", e); error = true }
     }
     androidx.activity.compose.BackHandler(onBack = close)
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(Paints.Ink.copy(alpha = 0.82f)) }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }, Alignment.Center) {
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(Paints.Ink.copy(alpha = 0.93f)) }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }, Alignment.Center) {
         val f = file
         when {
             error -> Panel(pad = 20.dp) { Sign("No reel this time", size = 34.sp, color = Paints.Rani); Txt("This phone's video encoder stopped. The race is still saved in the Garage.", Modifier.padding(bottom = 12.dp)); PlateButton("Close", onClick = close) }

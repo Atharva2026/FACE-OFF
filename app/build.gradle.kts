@@ -18,9 +18,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // R8 strips WorkDatabase's constructor (WorkManager comes in with the AI libraries) and the app then
+            // crashes at launch. Size doesn't matter for a sideloaded demo, so release runs the same code as debug.
+            isMinifyEnabled = false
             // Demo builds are sideloaded, so they use the debug key. Replace it before any store release.
             signingConfig = signingConfigs.getByName("debug")
         }
