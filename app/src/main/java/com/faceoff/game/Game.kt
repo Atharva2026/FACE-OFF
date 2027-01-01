@@ -30,7 +30,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { ATTRACT, TEACH, RACE, REWIND, TUNE, RESULTS, ROAR, GARAGE, TALK, LOCK }
+enum class Screen { ATTRACT, TEACH, RACE, REWIND, TUNE, RESULTS, ROAR, GARAGE, TALK, LOCK, HASNA, PATANG }
 enum class Mode { FACES, SOLO, TOUCH }
 val VEHICLES = listOf("Rickshaw", "Scooter")
 
@@ -82,6 +82,8 @@ class Game(private val context: Context) {
     val teach = Teach(this)
     val awaaz = Awaaz(this)
     val taala = Taala(this)
+    val hasna = Hasna(this)
+    val patang = Patang(this)
 
     /** Where the lesson leads: a race, or Awaaz. */
     var after by mutableStateOf(Screen.RACE); private set
@@ -103,6 +105,8 @@ class Game(private val context: Context) {
         if (to == screen) return
         if (screen == Screen.ROAR) stopListening()
         if (screen == Screen.LOCK) taala.clear()
+        if (screen == Screen.HASNA) hasna.clear()
+        if (screen == Screen.PATANG) patang.clear()
         if (screen == Screen.RACE && to != Screen.RACE) { session?.pause(now()); session = null }
         if (to == Screen.ATTRACT || to == Screen.RESULTS || to == Screen.GARAGE || to == Screen.ROAR) tracker.stop()   // keeps the phone cool
         sound.hush(); sound.play(Fx.SHUTTER, 0.7f)
@@ -111,14 +115,19 @@ class Game(private val context: Context) {
 
     fun start(m: Mode) {
         after = Screen.RACE
-        mode = m; rounds.clear(); rewinds = emptyMap(); roast = null; coach = null; excuse = null; reelFrom = null
-        players.forEach { p -> p.reset(); p.kind = when { m == Mode.TOUCH -> InputKind.TOUCH; m == Mode.SOLO && p.lane == 1 -> InputKind.BOT; else -> InputKind.FACE } }
+        seat(m); rewinds = emptyMap(); roast = null; coach = null; excuse = null; reelFrom = null
         if (m == Mode.TOUCH) race(rematch = false)
         else { teach.reset(); go(Screen.TEACH) }
     }
 
+    /** Who plays on which side. Every game starts here. */
+    fun seat(m: Mode) {
+        mode = m; rounds.clear()
+        players.forEach { p -> p.reset(); p.kind = when { m == Mode.TOUCH -> InputKind.TOUCH; m == Mode.SOLO && p.lane == 1 -> InputKind.BOT; else -> InputKind.FACE } }
+    }
+
     /** One person, one face, no race. */
-    private fun alone() { mode = Mode.SOLO; rounds.clear(); players.forEach { it.reset() }; players[0].kind = InputKind.FACE; players[1].kind = InputKind.BOT }
+    private fun alone() = seat(Mode.SOLO)
 
     /** Seat 0 as it was last taught and tuned. False when nothing has been taught on this phone yet. */
     fun recall(): Boolean {
@@ -132,6 +141,8 @@ class Game(private val context: Context) {
     fun talk() { alone(); awaaz.open(recall()); go(Screen.TALK) }
     fun teachToTalk() { alone(); after = Screen.TALK; teach.reset(); go(Screen.TEACH) }
     fun lock() { alone(); taala.clear(); go(Screen.LOCK) }
+    fun noLaughing() { seat(Mode.FACES); hasna.open(); go(Screen.HASNA) }
+    fun kites() { seat(Mode.FACES); patang.clear(); go(Screen.PATANG) }
 
     /** The presenter's hidden corner: whatever happens, move on. */
     fun skip() {
@@ -143,6 +154,8 @@ class Game(private val context: Context) {
             Screen.TUNE -> race(true)
             Screen.RESULTS -> if (flags[Flag.ROAR] || flags[Flag.SWARM]) go(Screen.ROAR) else go(Screen.ATTRACT)
             Screen.LOCK -> if (!taala.skip()) go(Screen.ATTRACT)
+            Screen.HASNA -> if (!hasna.skip()) go(Screen.ATTRACT)
+            Screen.PATANG -> if (!patang.skip()) go(Screen.ATTRACT)
             Screen.ROAR, Screen.GARAGE, Screen.TALK -> go(Screen.ATTRACT)
         }
     }
@@ -158,6 +171,7 @@ class Game(private val context: Context) {
             val v = p.read(frame.captureMs, face.shapes, flags[Flag.LEARN])
             teach.frame(lane, frame.captureMs, face.shapes)
             race?.face(lane, frame.captureMs, v)
+            hasna.face(lane, frame.captureMs, face); patang.face(lane, frame.captureMs, face.shapes)
             if (lane == 0) { awaaz.face(frame.captureMs, v); taala.face(frame.captureMs, face) }
         }
     }

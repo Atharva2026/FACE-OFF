@@ -128,7 +128,7 @@ private fun Shop(game: Game) {
 }
 
 /** The shop's shutter, [down] 0..1, with its painted panel. */
-private fun DrawScope.shopShutter(down: Float) {
+internal fun DrawScope.shopShutter(down: Float) {
     val h = size.height * down; val n = 15; val slat = size.height / n
     clipRect(0f, 0f, size.width, h) {
         for (i in 0 until n) {
@@ -142,7 +142,7 @@ private fun DrawScope.shopShutter(down: Float) {
 }
 
 /** Brass body, steel shackle. The keyhole side fills with the live match; the notch is what opens it. About 100 units tall. */
-private fun DrawScope.padlock(level: Float, best: Float, open: Float) {
+internal fun DrawScope.padlock(level: Float, best: Float, open: Float) {
     val ink = 3.2f
     val lift = -13f * open
     val shackle = Path().apply { moveTo(-19f, 8f + lift); lineTo(-19f, -22f + lift); cubicTo(-19f, -50f + lift, 19f, -50f + lift, 19f, -22f + lift); lineTo(19f, (if (open > 0f) -6f else 8f) + lift) }

@@ -9,10 +9,13 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import com.faceoff.input.SeatFace
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.hypot
 
 /**
@@ -24,7 +27,8 @@ class MaskPainter {
     private var ox = 0f; private var oy = 0f; private var k = 1f
     private lateinit var f: SeatFace
 
-    private fun pt(i: Int) = Offset(ox + f.points[i * 2] * f.aspect * k, oy + f.points[i * 2 + 1] * k)
+    private var c0 = Offset.Zero; private var sx = 1f; private var sy = 1f
+    private fun pt(i: Int): Offset { val x = ox + f.points[i * 2] * f.aspect * k; val y = oy + f.points[i * 2 + 1] * k; return Offset(c0.x + (x - c0.x) * sx, c0.y + (y - c0.y) * sy) }
 
     private fun shape(ids: IntArray): Path {
         p.rewind()
@@ -32,8 +36,11 @@ class MaskPainter {
         p.close(); return p
     }
 
-    /** glow: the live signal. The crown of petals opens with it. */
-    fun DrawScope.mask(face: SeatFace, into: Rect, color: Color, glow: Float) {
+    /**
+     * glow: the live signal. The crown of petals opens with it.
+     * silly: 1 adds a moustache, 2 googly eyes, 3 a tongue, 4 a head made of rubber. [time] in seconds keeps them moving.
+     */
+    fun DrawScope.mask(face: SeatFace, into: Rect, color: Color, glow: Float, silly: Int = 0, time: Float = 0f) {
         if (face.points.size < 478 * 2) return
         f = face
         var x0 = 9f; var x1 = -9f; var y0 = 9f; var y1 = -9f
@@ -42,6 +49,8 @@ class MaskPainter {
         k = minOf(into.height * 0.74f / h, into.width * 0.62f / w)
         ox = into.center.x - (x0 + x1) / 2 * k; oy = into.center.y + into.height * 0.07f - (y0 + y1) / 2 * k
         val u = h * k / 100f                                     // 1% of the mask's height
+        val wobble = if (silly >= 4) sin(time * 5.2f) else 0f
+        c0 = Offset(into.center.x, into.center.y + into.height * 0.07f); sx = 1f + wobble * 0.24f; sy = 1f - wobble * 0.17f
         val ink = Stroke(u * 2.2f, join = StrokeJoin.Round, cap = StrokeCap.Round)
         val g = glow.coerceIn(0f, 1.2f)
 
@@ -69,7 +78,10 @@ class MaskPainter {
         p.rewind(); for ((n, i) in intArrayOf(98, 97, 2, 326, 327).withIndex()) pt(i).let { if (n == 0) p.moveTo(it.x, it.y) else p.lineTo(it.x, it.y) }
         drawPath(p, Paints.Ink, style = ink)
         // Eyes
-        for ((lid, iris, edge) in EYES) {
+        if (silly >= 2) for ((n, e) in EYES.withIndex()) {
+            val c = pt(e.second); val r = u * (12f + 2f * sin(time * 3.1f + n)); val a = time * (if (n == 0) 6.5f else -5f)
+            drawCircle(Paints.Milk, r, c); drawCircle(Paints.Ink, r, c, style = Stroke(u * 2.6f)); drawCircle(Paints.Ink, r * 0.42f, Offset(c.x + cos(a) * r * 0.45f, c.y + sin(a) * r * 0.45f))
+        } else for ((lid, iris, edge) in EYES) {
             shape(lid); drawPath(p, Paints.Milk)
             val c = pt(iris); val open = hypot(pt(lid[4]).x - pt(lid[12]).x, pt(lid[4]).y - pt(lid[12]).y)
             val r = hypot(pt(edge).x - c.x, pt(edge).y - c.y).coerceAtMost(open * 0.62f)
@@ -80,7 +92,12 @@ class MaskPainter {
         // Mouth
         shape(LIPS); drawPath(p, Paints.Vermilion); drawPath(p, Paints.Ink, style = ink)
         shape(MOUTH); drawPath(p, Paints.Ink)
+        if (silly >= 3) pt(14).let { q -> translate(q.x, q.y) { rotate(sin(time * 7f) * 20f, Offset.Zero) { scaleBy(u * (1f + 0.16f * sin(time * 4.3f))) { drawPath(TONGUE, TONGUE_PINK); drawLine(Paints.Ink, Offset(0f, 3f), Offset(0f, 19f), 1.4f, StrokeCap.Round); drawPath(TONGUE, Paints.Ink, style = Stroke(2.2f, join = StrokeJoin.Round)) } } } }
+        if (silly >= 1) { val a = pt(2); val b = pt(0); moustache(Offset((a.x + b.x) / 2, (a.y + b.y) / 2), u, sin(time * 8f) * (3f + silly)) }
     }
+
+    /** A truck driver's best moustache, twitching by [turn] degrees. */
+    fun DrawScope.moustache(at: Offset, u: Float, turn: Float) = translate(at.x, at.y) { scaleBy(u) { for (s in listOf(1f, -1f)) rotate(turn * s, Offset.Zero) { scale(s, 1f, Offset.Zero) { drawPath(MOUSTACHE, Paints.Ink) } } } }
 
     /** Drawn when the seat is empty. */
     fun DrawScope.emptyMask(into: Rect, color: Color) {
@@ -94,6 +111,9 @@ class MaskPainter {
     fun sizeOf(face: SeatFace): Float = if (face.points.size < 478 * 2) 0f else face.points[152 * 2 + 1] - face.points[10 * 2 + 1]
 
     private companion object {
+        val TONGUE_PINK = Color(0xFFFF7FA8)
+        val TONGUE = path { moveTo(-8f, 0f); lineTo(-8f, 18f); cubicTo(-8f, 30f, 8f, 30f, 8f, 18f); lineTo(8f, 0f); close() }
+        val MOUSTACHE = path { moveTo(0f, -3f); cubicTo(8f, -8f, 16f, -1f, 24f, 1f); cubicTo(31f, 2f, 35f, -4f, 32f, -9f); cubicTo(30f, -12f, 26f, -10f, 27f, -7f); cubicTo(23f, -14f, 33f, -19f, 38f, -11f); cubicTo(42f, -2f, 34f, 9f, 22f, 8f); cubicTo(12f, 8f, 5f, 5f, 0f, 3f); close() }
         val PETAL = path { moveTo(0f, 2f); cubicTo(-9f, -4f, -8f, -18f, 0f, -25f); cubicTo(8f, -18f, 9f, -4f, 0f, 2f); close() }
         val OVAL = intArrayOf(10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109)
         val CROWN = intArrayOf(162, 21, 54, 103, 67, 109, 10, 338, 297, 332, 284, 251, 389)

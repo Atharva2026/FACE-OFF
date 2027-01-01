@@ -28,7 +28,11 @@ enum class Fx(private val seconds: Float, private val wave: (Float, Random) -> F
     BELL(0.6f, { t, _ -> (sine(1568f, t) * 0.4f + sine(2637f, t) * 0.25f + sine(3951f, t) * 0.1f) * exp(-t * 7) }),
     TAP(0.07f, { t, _ -> sine(300f, t) * exp(-t * 70) * 0.7f }),
     SHUTTER(0.34f, { t, r -> noise(r) * 0.28f * (if ((t * 46).toInt() % 2 == 0) 1f else 0.35f) * ((0.34f - t) * 8).coerceIn(0f, 1f) }),
-    REWIND(0.7f, { t, _ -> sin(2 * PI.toFloat() * (1100f * t - 620f * t * t)) * 0.3f * (0.6f + 0.4f * sine(22f, t)) * ((0.7f - t) * 6).coerceIn(0f, 1f) });
+    REWIND(0.7f, { t, _ -> sin(2 * PI.toFloat() * (1100f * t - 620f * t * t)) * 0.3f * (0.6f + 0.4f * sine(22f, t)) * ((0.7f - t) * 6).coerceIn(0f, 1f) }),
+    /** A kite string giving way. */
+    SNAP(0.5f, { t, r -> noise(r) * 0.5f * exp(-t * 60) + sin(2 * PI.toFloat() * (1500f * t - 1300f * t * t)) * 0.45f * exp(-t * 7) }),
+    /** Mains hum and sparks. */
+    ZAP(0.6f, { t, r -> tanh(3f * (sine(100f, t) + 0.7f * sine(202f, t))) * 0.45f * (if ((t * 70).toInt() * 7 % 5 < 3) 1f else 0.2f) * ((0.6f - t) * 9).coerceIn(0f, 1f) + noise(r) * 0.35f * (if ((t * 53).toInt() * 5 % 7 < 2) 1f else 0.1f) * exp(-t * 4) });
 
     fun render(): ShortArray {
         val r = Random(ordinal + 1)

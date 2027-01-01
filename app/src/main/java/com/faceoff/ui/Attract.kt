@@ -6,20 +6,34 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.faceoff.Flag
@@ -33,57 +47,121 @@ import com.faceoff.game.Mode
 import com.faceoff.game.Screen
 import com.faceoff.game.at
 import com.faceoff.game.view
+import kotlin.math.cos
 import kotlin.math.sin
 
-/** The back of the truck. Two bots race behind the lettering until somebody picks up the phone. */
+/** A wall of hand-painted film posters, one for each game. Every poster plays a little of its own film. */
 @Composable
 fun AttractScreen(game: Game) {
-    val art = LocalArt.current; val painter = remember { RacePainter(art) }
-    val clock = rememberClock()
+    val art = LocalArt.current; val clock = rememberClock(); val swing = rememberSwing()
+    var racing by remember { mutableStateOf(false) }
+    BackHandler(racing) { racing = false }
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) {
+            sunburst(Offset(size.width * 0.5f, size.height * 0.2f), Paints.Marigold, WALL, clock.value * 1.6f)
+            val s = size.height * 0.235f; val cx = size.width / 2; val base = size.height * 0.245f
+            val drop = if (motionOn) bounce(clock.value * 1.5f) else 1f
+            val both = art.width("FaceOff", s); val face = art.width("Face", s)
+            with(art) {
+                sign("Face", cx - both / 2, base - (1 - drop) * size.height * 0.5f, s, Paints.Rani, Paints.Cobalt, Align.LEFT, depth = s * 0.12f)
+                sign("Off", cx - both / 2 + face, base - (1 - drop) * size.height * 0.7f, s, Paints.Peacock, Paints.Cobalt, Align.LEFT, depth = s * 0.12f)
+                // What every Indian wall says, and what every Indian wall is covered with anyway
+                note("Yahan poster lagana mana hai", size.width - 58.dp.toPx(), size.height - 42.dp.toPx(), 19.dp.toPx(), lerp(Paints.Marigold, Paints.Ink, 0.62f), Align.RIGHT)
+            }
+            truckBand(0f, 15.dp.toPx(), flip = true); truckBand(size.height - 15.dp.toPx(), 15.dp.toPx())
+            nimbuMirchi(Offset(size.width - 92.dp.toPx(), 13.dp.toPx()), 0.8.dp.toPx(), swing.value)
+        }
+        Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets(left = 46.dp, right = 46.dp)).padding(top = 112.dp, bottom = 84.dp), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
+            val on = game.flags; val each = Modifier.weight(1f, false).widthIn(max = 230.dp).fillMaxHeight()
+            RacePoster(each) { racing = true }
+            if (on[Flag.HASNA]) Poster("Hasna Mana Hai", "First to smile loses", Paints.Rani, 1.3f, clock, each, { game.noLaughing() }) { t -> sillyMask(t) }
+            if (on[Flag.PATANG]) Poster("Patang", "Fight kites with your face", Paints.Cobalt, -0.9f, clock, each, { game.kites() }) { t ->
+                sky(t); val meet = sin(t * 0.7f)
+                drawLine(Paints.Ink, Offset(0f, size.height * 0.2f), Offset(size.width, size.height * 0.2f), 3.dp.toPx())
+                for (lane in 0..1) { val k = Offset(size.width * (if (lane == 0) 0.36f + 0.1f * meet else 0.64f - 0.1f * meet), size.height * (0.45f + 0.1f * sin(t * 1.3f + lane * 2.4f))); string(Offset(size.width * lane, size.height), k, t, lane); kite(k, size.height * 0.15f, Paints.lane(lane), sin(t * 1.4f + lane) * 12f, t) }
+            }
+            if (on[Flag.TAALA]) Poster("Taala", "Copy the face, open the lock", Paints.Vermilion, 1f, clock, each, { game.lock() }) { t ->
+                shopShutter(1f); val level = 0.5f + 0.42f * sin(t * 0.9f)
+                translate(size.width / 2, size.height * 0.46f) { scaleBy(size.height / 118f) { padlock(level, 0f, ((level - 0.84f) / 0.06f).coerceIn(0f, 1f)) } }
+            }
+        }
+        Row(Modifier.align(Alignment.BottomStart).safe().padding(start = 18.dp), Arrangement.spacedBy(10.dp)) {
+            if (game.flags[Flag.AWAAZ]) PlateButton("Awaaz", color = Paints.Peacock, size = 17.sp, slim = true) { game.talk() }
+            PlateButton("Garage", color = Paints.Cobalt, size = 17.sp, slim = true) { game.go(Screen.GARAGE) }
+        }
+        AirplaneChip(Modifier.align(Alignment.BottomCenter).safe())
+        if (racing) Box(Modifier.fillMaxSize().drawBehind { drawRect(Paints.Ink.copy(alpha = 0.72f)) }.clickable(remember { MutableInteractionSource() }, null) { racing = false }, Alignment.Center) {
+            Panel(Modifier.clickable(remember { MutableInteractionSource() }, null) { }, pad = 20.dp) {
+                Sign("Who is racing?", size = 36.sp, color = Paints.Rani)
+                Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
+                    if (game.flags[Flag.DUEL]) PlateButton("Face vs face", color = Paints.Rani, size = 21.sp, modifier = Modifier.height(72.dp)) { game.start(Mode.FACES) }
+                    PlateButton("Face vs bot", color = Paints.Peacock, size = 21.sp, modifier = Modifier.height(72.dp)) { game.start(Mode.SOLO) }
+                    PlateButton("Touch duel", color = Paints.Cobalt, size = 21.sp, modifier = Modifier.height(72.dp)) { game.start(Mode.TOUCH) }
+                }
+            }
+        }
+        SkipCorner(game::skip)
+    }
+}
+
+private val WALL = Color(0xFFFF9500)
+
+/** The race poster runs a real race between two bots. */
+@Composable
+private fun RacePoster(modifier: Modifier, onClick: () -> Unit) {
+    val art = LocalArt.current; val painter = remember { RacePainter(art) }; val clock = rememberClock()
     val demo = remember {
         val h = Course.build(8, 24)
         RaceLog(8, h, listOf(LaneLog("Bot", DefaultSettings, botSignal(3, h)), LaneLog("Bot", DefaultSettings, botSignal(4, h))))
     }
-    val scene = remember { demo.view() }
-    val length = remember { Course.endOf(demo.hurdles) }
-    val swing = rememberSwing()
-    Box(Modifier.fillMaxSize()) {
-        Canvas(Modifier.fillMaxSize()) {
-            val t = (clock.value * 1000).toLong() % length
-            // Brows move with each bot's signal, exactly as they do with a player's.
-            val now = com.faceoff.game.RaceView(scene.base, scene.lanes.mapIndexed { i, l -> com.faceoff.game.LaneView(l.hurdles, l.jumps, l.outcomes, demo.lanes[i].signal.at(t), l.on) })
-            with(painter) { race(now, t, sky = 0.56f, bottom = 15.dp.toPx()) }
-            val s = size.height * 0.36f
-            val cx = size.width * 0.51f; val base = size.height * 0.36f
-            val drop = if (motionOn) bounce(clock.value * 1.5f) else 1f
-            val both = art.width("FaceOff", s)
-            val face = art.width("Face", s)
-            val k = (size.width * 0.57f / both).coerceAtMost(1f)
-            with(art) {
-                sign("Face", cx - both * k / 2, base - (1 - drop) * size.height * 0.5f, s * k, Paints.Rani, Paints.Cobalt, Align.LEFT, depth = s * 0.12f)
-                sign("Off", cx - both * k / 2 + face * k, base - (1 - drop) * size.height * 0.7f, s * k, Paints.Peacock, Paints.Cobalt, Align.LEFT, depth = s * 0.12f)
-            }
-            truckBand(0f, 15.dp.toPx(), flip = true); truckBand(size.height - 15.dp.toPx(), 15.dp.toPx())
-            nimbuMirchi(Offset(size.width - 92.dp.toPx(), 13.dp.toPx()), 1.dp.toPx(), swing.value)
-        }
-        // The plates sit right of the racers, so hurdles roll out from behind them.
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val road = maxHeight * 0.56f
-            Panel(Modifier.align(Alignment.TopCenter).offset(y = road - 43.dp), band = null, pad = 7.dp) { Txt("Race with any movement your face can make", bold = true, size = 18.sp) }
-            Row(Modifier.align(Alignment.TopEnd).offset(y = road + (maxHeight - 15.dp - road) / 2 - 36.dp).windowInsetsPadding(WindowInsets(right = 30.dp)), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (game.flags[Flag.DUEL]) PlateButton("Face vs face", color = Paints.Rani, size = 21.sp, modifier = Modifier.height(72.dp)) { game.start(Mode.FACES) }
-                PlateButton("Face vs bot", color = Paints.Peacock, size = 21.sp, modifier = Modifier.height(72.dp)) { game.start(Mode.SOLO) }
-                PlateButton("Touch duel", color = Paints.Cobalt, size = 21.sp, modifier = Modifier.height(72.dp)) { game.start(Mode.TOUCH) }
-            }
-        }
-        Column(Modifier.align(Alignment.TopStart).safe()) {
-            PlateButton("Garage", color = Paints.Marigold, ink = Paints.Milk, size = 17.sp, modifier = Modifier.height(52.dp)) { game.go(Screen.GARAGE) }
-            if (game.flags[Flag.AWAAZ]) PlateButton("Awaaz", color = Paints.Cobalt, size = 17.sp, modifier = Modifier.padding(top = 6.dp).height(52.dp)) { game.talk() }
-            if (game.flags[Flag.TAALA]) PlateButton("Taala", color = Paints.Vermilion, size = 17.sp, modifier = Modifier.padding(top = 6.dp).height(52.dp)) { game.lock() }
-        }
-        AirplaneChip(Modifier.align(Alignment.BottomEnd).safe())
-        SkipCorner(game::skip)
+    val scene = remember { demo.view() }; val length = remember { Course.endOf(demo.hurdles) }
+    Poster("Race", "Any movement is a jump", Paints.Peacock, -1.4f, clock, modifier, onClick) { s ->
+        val t = (s * 1000).toLong() % length
+        // Brows move with each bot's signal, exactly as they do with a player's.
+        val now = com.faceoff.game.RaceView(scene.base, scene.lanes.mapIndexed { i, l -> com.faceoff.game.LaneView(l.hurdles, l.jumps, l.outcomes, demo.lanes[i].signal.at(t), l.on) })
+        with(painter) { race(now, t, sky = 0.24f) }
     }
+}
+
+/** Paper pasted on a wall, a little crooked. The picture fills the top, the title sits in a painted strip below. */
+@Composable
+private fun Poster(name: String, line: String, strip: Color, tilt: Float, clock: State<Float>, modifier: Modifier, onClick: () -> Unit, film: DrawScope.(Float) -> Unit) {
+    val source = remember { MutableInteractionSource() }; val pressed by source.collectIsPressedAsState(); val focused by source.collectIsFocusedAsState()
+    val art = LocalArt.current
+    Canvas(modifier.graphicsLayer { rotationZ = tilt; val k = if (pressed) 0.96f else 1f; scaleX = k; scaleY = k }
+        .clickable(source, null, role = Role.Button, onClick = onClick).semantics { contentDescription = name; stateDescription = line }) {
+        val b = 6.dp.toPx(); val foot = 58.dp.toPx(); val w = size.width - b * 2; val h = size.height - b * 2 - foot
+        drawRect(Paints.Ink, Offset(6.dp.toPx(), 7.dp.toPx()), size); drawRect(if (focused) Paints.Marigold else Paints.Milk); drawRect(Paints.Ink, style = Stroke(3.dp.toPx()))
+        inset(b, b, b, b + foot) { clipRect { film(clock.value) } }
+        drawRect(Paints.Ink, Offset(b, b), Size(w, h), style = Stroke(2.5.dp.toPx()))
+        drawRect(strip, Offset(b, b + h), Size(w, foot)); drawRect(Paints.Ink, Offset(b, b + h), Size(w, foot), style = Stroke(2.5.dp.toPx()))
+        with(art) {
+            val want = 25.dp.toPx(); val px = want * (w * 0.9f / width(name, want)).coerceAtMost(1f)
+            sign(name, size.width / 2, b + h + 29.dp.toPx(), px, Paints.Milk, depth = px * 0.07f, shine = false)
+            val small = 13.5.dp.toPx(); note(line, size.width / 2, b + h + 48.dp.toPx(), small * (w * 0.94f / width(line, small, body)).coerceAtMost(1f), Paints.Milk, Align.CENTER)
+        }
+    }
+}
+
+/** Trying very hard not to laugh. */
+private fun DrawScope.sillyMask(t: Float) {
+    val c = Offset(size.width / 2, size.height * 0.56f); val u = size.height / 118f
+    sunburst(c, lerp(Paints.Marigold, Paints.Vermilion, 0.2f), Paints.Marigold, t * 9f)
+    val burst = ((t % 5f) - 3.9f).coerceIn(0f, 1f).let { if (it in 0.01f..0.99f) 1f else 0f }               // every five seconds it loses
+    translate(c.x + sin(t * 40f) * (0.6f + burst * 2f) * u, c.y) {
+        scaleBy(u) {
+            for (i in 0 until 9) rotate(-72f + i * 18f, Offset(0f, 4f)) { translate(0f, -41f) { drawOval(if (i % 2 == 0) Paints.Vermilion else Paints.Milk, Offset(-6f, -13f), Size(12f, 20f)); drawOval(Paints.Ink, Offset(-6f, -13f), Size(12f, 20f), style = Stroke(1.8f)) } }
+            drawOval(Paints.Rani, Offset(-34f, -42f), Size(68f, 90f)); drawOval(Paints.Ink, Offset(-34f, -42f), Size(68f, 90f), style = Stroke(3f))
+            for (s in listOf(-1, 1)) {
+                val e = Offset(s * 14f, -9f); val a = t * (if (s < 0) 6.5f else -5f)
+                drawCircle(Paints.Milk, 11f, e); drawCircle(Paints.Ink, 11f, e, style = Stroke(2.4f)); drawCircle(Paints.Ink, 4.6f, Offset(e.x + cos(a) * 5f, e.y + sin(a) * 5f))
+                drawLine(Paints.Ink, Offset(s * 5f, -24f - burst * 5f), Offset(s * 25f, -27f - burst * 3f), 5f, StrokeCap.Round)
+            }
+            if (burst > 0f) { drawArc(Paints.Ink, 0f, 180f, true, Offset(-17f, 6f), Size(34f, 44f)); drawOval(Paints.Vermilion, Offset(-8f, 19f), Size(16f, 9f)) }
+            else drawLine(Paints.Ink, Offset(-10f, 27f), Offset(10f, 27f), 4.5f, StrokeCap.Round)
+        }
+    }
+    with(MaskPainter()) { moustache(Offset(c.x + sin(t * 40f) * 0.6f * u, c.y + 14f * u), u * 0.95f, sin(t * 8f) * 6f) }
 }
 
 private fun bounce(t: Float): Float = if (t >= 1.6f) 1f else 1f - kotlin.math.exp(-t * 4.2f) * kotlin.math.cos(t * 7.5f)

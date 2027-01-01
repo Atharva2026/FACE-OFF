@@ -19,6 +19,8 @@ enum class Flag(val title: String, val detail: String) {
     FAIR("Fair fight", "Gives the slower player a longer window in the rematch"),
     AWAAZ("Awaaz, speak by face", "Your movement picks a word and the phone says it"),
     TAALA("Taala, the face lock", "Copy a secret face in three tries"),
+    HASNA("Hasna Mana Hai", "The first one to smile loses"),
+    PATANG("Patang, the kite fight", "How far you move is how high your kite flies"),
     REAL_GAME("Real-game mode", "Your movement taps another app"),
     SWARM("Phone swarm", "The crowd joins by QR code and taps"),
     DEBUG("Debug corner", "Frame rate, camera rate and measured delay"),
