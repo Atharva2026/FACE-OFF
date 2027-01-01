@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="marigold">#FFB20F</color>
+    <style name="FaceOff" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/marigold</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29" xmlns:tools="http://schemas.android.com/tools">false</item>
+    </style>
+    <string name="tap_about">Taps one spot you choose each time you make the movement you taught FaceOff. It helps people who cannot tap the screen play simple one-tap games. It does not read what is on your screen.</string>
+</resources>

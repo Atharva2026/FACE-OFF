@@ -1,0 +1,104 @@
+# FaceOff
+
+A hands-free hurdle race for one phone and two players. Each player teaches the phone a movement their face can make, then uses it to jump. After a race, the phone replays your own movement against 68 settings and offers you one that fits better.
+
+Everything runs on the phone. There is no account or server, and camera pictures are never saved or sent.
+
+## Build and install
+
+You need JDK 17 or newer and the Android SDK with platform 36. Put the SDK path in `local.properties`:
+
+```
+sdk.dir=/Users/you/Library/Android/sdk
+```
+
+Then, with a phone connected and USB debugging on:
+
+```bash
+./gradlew :app:assembleRelease
+```
+
+```bash
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+The app needs Android 9 (API 28) or newer on a 64-bit ARM phone. MediaPipe 1.5 sets that minimum.
+
+The release build is signed with this computer's debug key, which is fine for a demo and not accepted by the Play Store. An APK built on another computer has a different key, so uninstall the old one first. Uninstalling deletes saved races.
+
+Run the tests with:
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
+`FACEOFF_WRITE_GOLDEN=1` makes the tests rewrite their expected files. Use it only after changing the race rules on purpose.
+
+## The demo, screen by screen
+
+1. **Start:** choose Face vs face, Face vs bot or Touch duel. Touch duel needs no camera.
+2. **Teach:** each player relaxes and talks, then repeats their movement.
+3. **Race:** five hurdles. Move while the painted zone is under you.
+4. **Rewind:** slow motion over the hurdle you hit, with your own movement drawn below. Drag to scrub.
+5. **Tune:** every setting tried on your race. It never offers one that clears fewer hurdles than yours.
+6. **Rematch:** three hurdles with the setting you accepted.
+7. **Results:** scores, commentary, a 12-second video and the coach.
+8. **Last hurdle:** the hall shouts, or joins by QR code and taps.
+
+### Presenter controls
+
+These areas are invisible. Press and hold them.
+
+| Where | What it does |
+|---|---|
+| Top right, any screen | Moves the demo on to the next screen |
+| Bottom left, last hurdle | Makes the truck jump. The screen does not credit the crowd for it |
+
+If the camera fails or a face leaves the frame, the race pauses and offers touch instead.
+
+Each feature has a switch in the **Garage** (top left of the start screen). Turn one off and the rest keeps working. The Garage also shows your test numbers, counted only from real face races saved on that phone.
+
+## Things to add
+
+**Recorded commentary.** The phone's own voice reads all the lines until you record them. Put each recording in `app/src/main/assets/clips/` as a WAV named after the line's id, such as `start_1.wav` or `crash_3.wav`, and rebuild. The ids and words are in [Lines.kt](app/src/main/java/com/faceoff/voice/Lines.kt): the name is the call in lower case plus its position in the list.
+
+**The language model.** Without one, the commentator and coach use written lines. To add one, open FaceOff once, then copy a `.litertlm` file to the phone:
+
+```bash
+adb push model.litertlm /sdcard/Android/data/com.faceoff/files/models/
+```
+
+Then tap **Look again** in the Garage. The app uses the smallest model it finds, and checks each line before showing it. A line that fails is replaced with a written one.
+
+**Real-game mode.** This lets a taught movement tap a spot in another app, for people who can't tap. Start it from the Garage and switch on FaceOff under Accessibility. If Android says the setting is restricted, open FaceOff's app info, tap the three dots, then **Allow restricted settings**.
+
+**Phone swarm.** Turn on this phone's hotspot first. Other phones join the hotspot, scan the code and tap together.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| Camera | Reads face movement. Frames are measured, then thrown away |
+| Microphone | Measures how loud the room is. Nothing is recorded |
+| Internet | Only for the phone swarm, which serves a page over the phone's own hotspot |
+| Notifications, camera service | Keeps real-game mode running while another app is open |
+
+MediaPipe's usage-reporting services are removed in the manifest.
+
+The libraries also add a few background-work permissions of their own (network state, wake lock, start on boot, data sync). FaceOff's own code doesn't use them.
+
+## Where things are
+
+| Folder | What is in it |
+|---|---|
+| `core/` | Race rules, detector, tuner and movement learner. Plain Kotlin, no Android |
+| `input/` | Camera, face tracking and microphone |
+| `game/` | Screen flow and the live race |
+| `replay/` | Saved races and test numbers |
+| `voice/` | Commentary, sound effects and the language model |
+| `extras/` | Reel, phone swarm and real-game mode |
+| `ui/` | Every screen, drawn in code |
+
+`FaceOffCore.kt` is the original file with a package line added. `FaceOffLab.kt` also has a few values made public so the app can save a taught movement.
+
+The fonts are Shrikhand and Baloo 2, under the SIL Open Font License. The licences are in `docs/licenses/`.

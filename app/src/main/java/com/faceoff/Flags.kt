@@ -1,0 +1,30 @@
+package com.faceoff
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** Every feature has a switch. Turn one off mid-demo and the rest keeps working. */
+enum class Flag(val title: String, val detail: String) {
+    LEARN("Any-movement learning", "Off: everyone plays by raising their eyebrows"),
+    DUEL("Face versus face", "Off: only solo and touch races"),
+    EARLY("Early-fire", "Off: jumps wait for the full movement"),
+    REWIND("Ghost rewind", "Off: races go straight to the results"),
+    TUNE("Auto-tune", "Off: no new setting is offered"),
+    VOICE("Live commentary", "Off: captions only"),
+    AI("AI commentator and coach", "Off: written lines only"),
+    ROAR("Room roar", "The hall shouts, the runner jumps"),
+    REEL("Highlight reel", "Makes a 12-second video from the race log"),
+    FAIR("Fair fight", "Gives the slower player a longer window in the rematch"),
+    REAL_GAME("Real-game mode", "Your movement taps another app"),
+    SWARM("Phone swarm", "The crowd joins by QR code and taps"),
+    DEBUG("Debug corner", "Frame rate, camera rate and measured delay"),
+}
+
+class Flags(context: Context) {
+    private val prefs = context.getSharedPreferences("flags", Context.MODE_PRIVATE)
+    private val state = Flag.entries.associateWith { mutableStateOf(prefs.getBoolean(it.name, it != Flag.DEBUG)) }
+    operator fun get(f: Flag): Boolean = state.getValue(f).value
+    operator fun set(f: Flag, on: Boolean) { state.getValue(f).value = on; prefs.edit().putBoolean(f.name, on).apply() }
+}

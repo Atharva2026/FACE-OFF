@@ -1,0 +1,86 @@
+package com.faceoff.core
+
+import kotlin.math.abs
+
+/** A taught movement: the model plus what we measured while teaching it. */
+class Taught(
+    val learner: GestureLearner,
+    val topSignals: List<TopSignal>,
+    val caught: Int,
+    val attempts: Int,
+    val falseTriggers: Int,
+) {
+    // Written this way round so a NaN separation counts as weak.
+    val weak: Boolean get() = !(learner.separation >= MIN_SEPARATION) || caught < attempts - 1
+    companion object { const val MIN_SEPARATION = 4.0 }
+}
+
+data class TopSignal(val index: Int, val share: Float)
+
+/** Frames collected while one player teaches a movement. Not thread-safe: feed it from one thread. */
+class TeachRecorder {
+    private val relaxed = ArrayList<FloatArray>()
+    private val talking = ArrayList<Pair<Long, FloatArray>>()
+    private val moves = ArrayList<MutableList<Pair<Long, FloatArray>>>()
+
+    val frames: Int get() = relaxed.size + talking.size + moves.sumOf { it.size }
+
+    fun relax(x: FloatArray) { relaxed += x }
+    fun talk(t: Long, x: FloatArray) { talking += t to x }
+    fun move(attempt: Int, t: Long, x: FloatArray) {
+        while (moves.size <= attempt) moves += ArrayList<Pair<Long, FloatArray>>()
+        moves[attempt] += t to x
+    }
+
+    /** null when there are too few frames to learn from. */
+    fun train(): Taught? {
+        val tries = moves.filter { it.size >= 4 }
+        if (relaxed.size < 8 || tries.isEmpty()) return null
+        val d = relaxed[0].size
+        val base = DoubleArray(d) { i -> relaxed.sumOf { it[i].toDouble() } / relaxed.size }
+        fun strength(x: FloatArray): Double { var s = 0.0; for (i in 0 until d) s += (x[i] - base[i]) * (x[i] - base[i]); return s }
+
+        // The strongest 30% of each attempt, so one big try can't drown out the others.
+        val positives = tries.flatMap { a -> a.map { it.second }.sortedByDescending(::strength).take((a.size * 0.3).toInt().coerceAtLeast(2)) }
+        val rest = relaxed + talking.map { it.second }
+        val learner = GestureLearner.train(rest, positives)
+        if (!learner.separation.isFinite() || !(learner.m1 - learner.m0 > 0)) return null
+
+        val pull = DoubleArray(d) { i ->
+            val up = positives.sumOf { it[i].toDouble() } / positives.size - rest.sumOf { it[i].toDouble() } / rest.size
+            abs(learner.w[i] * up)
+        }
+        val total = pull.sum().coerceAtLeast(1e-9)
+        val top = pull.indices.sortedByDescending { pull[it] }.take(3).map { TopSignal(it, (pull[it] / total).toFloat()) }
+
+        // Check the model against its own recording with the default setting.
+        fun jumps(frames: List<Pair<Long, FloatArray>>) =
+            detect(frames.map { Sample(it.first, learner.value(it.second)) }, DefaultSettings).size
+        val caught = tries.count { a -> a.any { learner.value(it.second) >= DefaultSettings.on } }
+        return Taught(learner, top, caught, tries.size, jumps(talking))
+    }
+}
+
+/** Keeps each face in its own seat. Faces can swap places in the tracker's list; seats can't. */
+class Seats(private val count: Int) {
+    private val last = FloatArray(count, ::home)
+    private fun home(seat: Int) = if (count == 1) 0.5f else 0.25f + 0.5f * seat
+
+    fun reset() { for (s in 0 until count) last[s] = home(s) }
+
+    /** xs: face positions, 0 = left edge as the players see it. Returns the face index for each seat, or -1. */
+    fun assign(xs: List<Float>): IntArray {
+        val out = IntArray(count) { -1 }
+        val pairs = xs.indices.flatMap { f -> (0 until count).map { s -> Triple(abs(xs[f] - last[s]), f, s) } }.sortedBy { it.first }
+        val taken = HashSet<Int>()
+        for ((_, f, s) in pairs) if (out[s] == -1 && f !in taken) { out[s] = f; taken += f }
+        // With one face and two seats, a far-away face must not steal the other player's seat.
+        for (s in 0 until count) {
+            val f = out[s]
+            if (f == -1) { last[s] += (home(s) - last[s]) * 0.05f; continue }   // an empty seat drifts back home
+            if (count > 1 && abs(xs[f] - last[s]) > 0.3f) { out[s] = -1; continue }
+            last[s] = xs[f]
+        }
+        return out
+    }
+}
