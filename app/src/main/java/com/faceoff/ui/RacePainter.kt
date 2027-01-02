@@ -86,7 +86,7 @@ class RacePainter(private val art: Art) {
     /** Repeats a strip of scenery drawn in units with its ground at y = 0. */
     private fun DrawScope.tiled(p: Path, width: Float, ground: Float, k: Float, shift: Float, color: Color) {
         val w = width * k
-        var x = -((shift * k) % w)
+        var x = -(shift * k).mod(w)                     // before the start, time is negative
         while (x < size.width) {
             translate(x, ground) { scaleBy(k) { drawPath(p, color); drawPath(p, Paints.Ink, style = Stroke(1.6f)) } }
             x += w

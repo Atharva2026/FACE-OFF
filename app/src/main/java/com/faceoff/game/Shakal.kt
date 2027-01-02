@@ -80,7 +80,7 @@ class Shakal(private val game: Game, private val context: Context) {
         }
     }
 
-    fun relax() { synchronized(guard) { sum = FloatArray(52); n = 0; fresh = false }; openMouth = false; left = 3; set(Stage.RELAX); game.sound.play(Fx.TIN); game.sound.voiceOn = game.flags[Flag.VOICE]; game.sound.say("Relax your face.") }
+    fun relax() { synchronized(guard) { sum = FloatArray(52); n = 0; fresh = false }; openMouth = false; left = 3; set(Stage.RELAX); game.sound.play(Fx.TIN); game.sound.voiceOn = game.flags[Flag.VOICE]; game.sound.say("Relax your face. Mouth closed.") }
 
     /** From the camera. */
     fun face(x: FloatArray) {
@@ -100,13 +100,14 @@ class Shakal(private val game: Game, private val context: Context) {
         val t = SystemClock.elapsedRealtime(); val dt = (t - last).coerceIn(0, 50); last = t
         if (!game.faceSeen(0)) return
         if (stage == Stage.RELAX) {
+            if (game.sound.talking) return
             openMouth = open && waited < 6000
             if (openMouth) { waited += dt; return }
             spent += dt; left = ((RELAX_MS - spent + 999) / 1000).toInt().coerceAtLeast(1)
             if (spent < RELAX_MS) return
             val ok = synchronized(guard) { if (n < 8) false else { rest = FloatArray(52) { sum[it] / n }; fresh = false; true } }
             if (!ok) { spent = 0; return }
-            set(Stage.LIVE); game.sound.play(Fx.DHA); game.buzz(40, 180); game.sound.say("Now make any face.")
+            set(Stage.LIVE); game.sound.play(Fx.DHA); game.buzz(40, 180); game.sound.say("Now make any face. The photo most like it comes to the front.")
         } else if (stage == Stage.LIVE) {
             val first = synchronized(guard) { if (!fresh) return; for (i in looks.indices) scores[i] = SameFace.alike(now, looks[i]); steady.push(t, scores) } ?: return
             alike = scores[first]

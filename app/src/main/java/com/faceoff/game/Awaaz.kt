@@ -31,9 +31,11 @@ class Awaaz(private val game: Game) {
     var pace by mutableIntStateOf(1); private set
 
     /** One relaxed moment and one try, when a movement from a card doesn't quite fit this phone's camera. */
-    enum class Fit(val ms: Long) { REST(2500), MOVE(3000) }
+    enum class Fit(val ms: Long) { REST(2500), MOVE(3500) }
     var fit by mutableStateOf<Fit?>(null); private set
     var fitNote by mutableStateOf<String?>(null); private set
+    /** The instruction is still being said, so the clock waits. */
+    var listening by mutableStateOf(false); private set
     private val guard = Any()
     private var refit: Refit? = null
     private var fitSpent = 0L; private var fitLast = 0L
@@ -57,21 +59,23 @@ class Awaaz(private val game: Game) {
     /** Every face signal, while it is being fitted. */
     fun shapes(x: FloatArray) {
         if (game.screen != Screen.TALK) return
-        synchronized(guard) { when (fit) { Fit.REST -> if (mouthShut(x)) refit?.relax(x); Fit.MOVE -> refit?.move(x); null -> Unit } }
+        synchronized(guard) { when (fit) { Fit.REST -> if (mouthShut(x)) refit?.relax(x); Fit.MOVE -> if (!listening) refit?.move(x); null -> Unit } }
     }
 
     fun fit() {
         val model = game.players[0].model ?: return
         synchronized(guard) { refit = Refit(model) }
-        said = null; fitNote = null; fitSpent = 0; fitLast = now(); fit = Fit.REST; scan.pause(now()); game.sound.play(Fx.TIN); game.sound.say("Relax your face.")
+        said = null; fitNote = null; fitSpent = 0; fitLast = now(); fit = Fit.REST; scan.pause(now()); game.sound.play(Fx.TIN); game.sound.say("Relax your face. Mouth closed.")
     }
 
     private fun fitting(f: Fit) {
         val t = now(); val dt = (t - fitLast).coerceIn(0, 100); fitLast = t
         if (!game.faceSeen(0)) return
+        listening = game.sound.talking; if (listening) return
+        if (fitSpent == 0L && dt > 0 && f == Fit.MOVE) { game.sound.play(Fx.DHA); game.buzz(40, 180) }
         fitSpent += dt; if (fitSpent < f.ms) return
         fitSpent = 0
-        if (f == Fit.REST) { fit = Fit.MOVE; game.sound.play(Fx.DHA); game.buzz(40, 180); game.sound.say("Now do your movement, and hold it."); return }
+        if (f == Fit.REST) { fit = Fit.MOVE; listening = true; game.sound.say("When you hear the drum, do your movement and hold it."); return }
         val got = synchronized(guard) { refit?.finish().also { refit = null } }
         fit = null
         game.diary.note("Awaaz", "fitted to this camera: ${got != null}")

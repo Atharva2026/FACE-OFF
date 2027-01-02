@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.faceoff.Flag
+import com.faceoff.core.Reading
 import com.faceoff.core.StraightFace
 import com.faceoff.core.smileOf
 import com.faceoff.input.SeatFace
@@ -74,7 +75,7 @@ class Hasna(private val game: Game) {
 
     fun again() {
         clear(); gather(); peak.fill(0f)
-        set(Stage.RELAX); game.sound.play(Fx.TIN); say("Straight faces, please. No smiling.")
+        set(Stage.RELAX); game.sound.play(Fx.TIN); say(if (game.people.size == 1) "Keep a straight face. If you smile, you lose." else "Keep a straight face. The first one to smile loses.")
     }
 
     /**
@@ -117,6 +118,7 @@ class Hasna(private val game: Game) {
         if (s == Stage.RELAX) {
             early = if (waited < PATIENCE) game.people.filter { smiling[it] } else emptyList()
             if (early.isNotEmpty()) { waited += dt; return }
+            if (game.sound.talking) return
             spent += dt; progress = (spent.toFloat() / s.ms).coerceIn(0f, 1f); left = ((s.ms - spent + 999) / 1000).toInt().coerceAtLeast(1)
             if (spent >= s.ms) { game.diary.note(TAG, "rest ${game.people.map { "%.2f".format(refs[it].rest) }}"); set(Stage.PLAY); nextJoke = 900; game.sound.play(Fx.DHA); game.buzz(40, 180) }
             return
@@ -126,7 +128,7 @@ class Hasna(private val game: Game) {
             // The phone catches somebody holding it in, once the joke has been said.
             val near = game.people.firstOrNull { shown(it) > NEARLY }
             if (near != null && teasedAt != told && teases < 3 && spent > quietFrom) {
-                teasedAt = told; aside = tease(if (game.people.size == 1) "Player" else "${side(near)} player", teases++); nextJoke = maxOf(nextJoke, spent + 3200)
+                teasedAt = told; aside = tease(if (game.people.size == 1) "Player" else "${side(near)} player", teases++); nextJoke = maxOf(nextJoke, spent + maxOf(3200, Reading.ms(aside) + 800))
                 game.diary.note(TAG, "teased ${side(near)} at %.2f".format(shown(near))); say(aside)
             }
             return
@@ -141,9 +143,10 @@ class Hasna(private val game: Game) {
         if (deck.isEmpty()) deck = ArrayDeque(JOKES.shuffled())
         joke = own?.let { "$it." } ?: deck.removeFirst(); fresh = own != null; told++
         // Longer lines get longer, and everyone gets a silence afterwards. The silence does most of the work.
-        aside = ""; quietFrom = spent + 600 + joke.length * 62L; nextJoke = quietFrom + 2600
+        val line = if (fresh) "Breaking news. $joke" else joke
+        aside = ""; quietFrom = spent + maxOf(Reading.ms(line), 600 + line.length * 62L); nextJoke = quietFrom + 2600
         game.diary.note(TAG, "joke $told${if (fresh) " (model)" else ""}: $joke | camera %.0f fps".format(game.tracker.stats.cameraFps))
-        game.sound.play(Fx.TIN, 0.7f); say(if (fresh) "Breaking news. $joke" else joke)
+        game.sound.play(Fx.TIN, 0.7f); say(line)
     }
 
     private fun over() {

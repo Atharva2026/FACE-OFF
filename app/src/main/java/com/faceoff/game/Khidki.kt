@@ -65,7 +65,7 @@ class Khidki(private val game: Game, context: Context) {
     /** What the hands should do next. Empty while both hold a stick. */
     fun handWords(at: Long): String {
         val held = Side.entries.map { hold(it) != null }; val seen = Side.entries.count { sticks.sees(it, now()) }
-        return when { held.all { it } -> ""; brokeAt > 0 && at - brokeAt < 2500 -> "Open, then close"; seen == 0 -> "Hold up your fists"; held.none { it } -> "Close your fists"; else -> "" }
+        return when { held.all { it } -> ""; brokeAt > 0 && at - brokeAt < BROKE_MS -> "Open your fists, then close"; seen == 0 -> "Hold up your fists"; held.none { it } -> "Close your fists"; else -> "" }
     }
 
     /** [taught] is the level of the movement learned in the race. */
@@ -99,5 +99,5 @@ class Khidki(private val game: Game, context: Context) {
     }
 
     private fun now() = SystemClock.elapsedRealtime()
-    private companion object { val NOTHING = FloatArray(52) }
+    private companion object { const val BROKE_MS = 3500L; val NOTHING = FloatArray(52) }
 }

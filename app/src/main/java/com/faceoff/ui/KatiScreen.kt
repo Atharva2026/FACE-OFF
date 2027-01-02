@@ -109,12 +109,17 @@ private fun Flying(game: Game) {
             truckBand(0f, 15.dp.toPx(), flip = true); truckBand(size.height - 15.dp.toPx(), 15.dp.toPx())
         }
 
-        Column(Modifier.align(Alignment.TopCenter).safe().semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (s == Stage.BRIEF && problem == null) HowTo(listOf(if (k.byTouch) "Slide your finger up to fly high, down to fly low." else "Move a little to fly low. Move a lot to fly high.") +
+            (if (k.alone) listOf("There are five crossings. The wire moves before each one.", "High, just under the wire, is hard to beat. Touch the wire and you lose that crossing.")
+            else listOf("Be higher than ${k.friend}'s kite at each crossing.", "Stay under the wire. Touch it and you lose that crossing.")) + "You get 8 seconds to practise first.",
+            "I'm ready", Modifier.align(Alignment.Center).width(440.dp)) { k.ready() }
+
+        if (s != Stage.BRIEF || problem != null) Column(Modifier.align(Alignment.TopCenter).safe().semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
             val title = when {
                 problem != null -> "Camera trouble"
-                k.away && s != Stage.OVER -> "Come back!"
+                k.away && s != Stage.BRIEF && s != Stage.OVER -> "Come back!"
                 s == Stage.RELAX -> "Relax your face"
-                s == Stage.STRETCH -> "All the way up!"
+                s == Stage.STRETCH -> if (k.listening) "Get ready" else "Now! Big as you can"
                 s == Stage.OVER -> if (f?.leader == null) "Barabar!" else "Bo kaata!"
                 phase == Phase.PECH -> "Hold it! $count"
                 phase == Phase.AFTER -> if (f?.shocked?.get(0) == true) "Burnt!" else if (k.alone) "Safe!" else if (f?.winner == null) "Nobody is cut" else "Bo kaata!"
@@ -122,9 +127,9 @@ private fun Flying(game: Game) {
             }
             Sign(title, size = if (s == Stage.OVER) 50.sp else 38.sp, color = if (phase == Phase.PECH && s == Stage.FLY) Paints.Milk else Paints.Marigold, maxWidth = 440.dp)
             val line = problem ?: when (s) {
-                Stage.RELAX -> if (k.openMouth) "Close your mouth first" else "Mouth closed. Your turn in ${k.left}"
-                Stage.STRETCH -> "${p.asked.say} and hold it. ${k.left}"
-                Stage.FLY -> when (phase) { Phase.AFTER -> k.news; Phase.SHOW -> if (f?.round == 1) "Practise now. The wire is live in $count" else "Crossing ${f?.round} of ${Flight.ROUNDS}. Live in $count"; else -> "" }
+                Stage.RELAX -> if (k.openMouth) "Close your mouth first" else "Mouth closed, face still. ${k.left}"
+                Stage.STRETCH -> if (k.listening) "${p.asked.say} when you hear the drum" else "${p.asked.say} and hold it. ${k.left}"
+                Stage.FLY -> when (phase) { Phase.AFTER -> k.news; Phase.SHOW -> if (f?.round == 1) "Practise now. It counts in $count" else "Crossing ${f?.round} of ${Flight.ROUNDS}. It counts in $count"; else -> "" }
                 Stage.OVER -> k.verdict()
                 else -> ""
             }

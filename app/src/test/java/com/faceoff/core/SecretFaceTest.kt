@@ -17,6 +17,12 @@ class SecretFaceTest {
         for (seed in 0 until 200) for (round in 1..3) for (p in SecretFace.pick(Random(seed.toLong()), listOf(a, b), round).parts) assertTrue("$p", p in listOf(Pulled.SMILE, Pulled.OPEN))
     }
 
+    /** A face made by accident, such as a wrinkled nose during a frown, would be a secret nobody could find. */
+    @Test fun theSecretIsAlwaysAFaceTheWarmUpAskedFor() {
+        val a = person(*Pulled.entries.toTypedArray()); val asked = SecretFace.ASKED.flatMap { it.second }
+        for (seed in 0 until 300) for (round in 1..3) for (p in SecretFace.pick(Random(seed.toLong()), listOf(a), round).parts) assertTrue("$p", p in asked)
+    }
+
     @Test fun theSameSecretDoesNotComeTwice() {
         val a = person(*Pulled.entries.toTypedArray())
         repeat(50) { s -> val q = Random(s.toLong()); val one = SecretFace.pick(q, listOf(a), 1); val two = SecretFace.pick(q, listOf(a), 2, one.parts.toSet()); assertNotEquals(one.parts, two.parts) }

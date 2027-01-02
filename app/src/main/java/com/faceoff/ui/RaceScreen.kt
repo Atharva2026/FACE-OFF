@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.faceoff.Flag
+import com.faceoff.core.Reading
 import com.faceoff.game.Game
 import com.faceoff.game.InputKind
 import com.faceoff.game.RaceSession
@@ -44,10 +45,11 @@ fun RaceScreen(game: Game) {
 
     LaunchedEffect(s) {
         if (needsCamera) game.tracker.start(owner, game.people.size)
-        s.begin(SystemClock.elapsedRealtime())
-        // Say each player's movement once more before the first hurdle.
-        val cues = s.setups.withIndex().filter { it.value.kind == InputKind.FACE }
-        if (!s.rematch && cues.isNotEmpty()) game.sound.say(cues.joinToString(". ") { (l, u) -> (if (cues.size == 1) "" else if (l == 0) "Left: " else "Right: ") + Move.cue(u.input) })
+        // Each player's movement and when to do it, said before the count of three begins.
+        val cues = s.setups.indices.filter { s.setups[it].kind != InputKind.BOT }
+        val words = if (s.rematch) "" else cues.joinToString(" ") { (if (cues.size == 1) "" else if (it == 0) "Left player: " else "Right player: ") + jumpCue(s, it) + "." } + " Do it when the striped zone is under you."
+        s.begin(SystemClock.elapsedRealtime(), Reading.ms(words))
+        if (words.isNotEmpty()) game.sound.say(words)
         var beat = Int.MIN_VALUE; var lastFrame = 0L
         while (true) withFrameNanos { frame ->
             if (lastFrame != 0L && frame > lastFrame) fps += (1e9f / (frame - lastFrame) - fps) * 0.05f
@@ -86,7 +88,7 @@ fun RaceScreen(game: Game) {
         if (lost != null) Box(Modifier.fillMaxSize().drawBehind { drawRect(Paints.Ink.copy(alpha = 0.72f)) }, Alignment.Center) {
             Panel(band = Paints.lane(lost), pad = 20.dp) {
                 Sign("Come back!", size = 46.sp, color = Paints.lane(lost))
-                Txt("${VEHICLES[lost]} player is out of the frame. The race waits for you.", Modifier.padding(bottom = 14.dp), size = 18.sp)
+                Txt((if (game.people.size == 1) "" else if (lost == 0) "Left player, " else "Right player, ").let { it + if (it.isEmpty()) "The camera can't see you. The race waits." else "the camera can't see you. The race waits." }, Modifier.padding(bottom = 14.dp), size = 18.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PlateButton("Play by touch", color = Paints.Cobalt, size = 19.sp) { game.useTouch(lost) }
                     TextButton("End the race") { game.go(com.faceoff.game.Screen.ATTRACT) }
@@ -103,6 +105,13 @@ private fun Caption(text: String, maxWidth: androidx.compose.ui.unit.Dp) {
     val pop = remember(text) { androidx.compose.animation.core.Animatable(if (motionOn) 0.5f else 1f) }
     LaunchedEffect(text) { pop.animateTo(1f, androidx.compose.animation.core.spring(0.45f, 700f)) }
     Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { Sign(text, size = 29.sp, color = Paints.Milk, maxWidth = maxWidth) }
+}
+
+/** What makes this lane jump, in words. Empty for the bot. */
+private fun jumpCue(s: RaceSession, lane: Int): String = when (s.setups[lane].kind) {
+    InputKind.FACE -> Move.cue(s.setups[lane].input)
+    InputKind.TOUCH -> if (s.setups.count { it.kind == InputKind.TOUCH } == 1) "Tap the screen" else if (lane == 0) "Tap the left half" else "Tap the right half"
+    InputKind.BOT -> ""
 }
 
 private fun DrawScope.hud(game: Game, s: RaceSession, t: Long, art: Art, masks: MaskPainter) {
@@ -136,11 +145,12 @@ private fun DrawScope.hud(game: Game, s: RaceSession, t: Long, art: Art, masks: 
         val extra = s.setups[lane].handicapMs
         val cue = if (s.setups[lane].kind == InputKind.FACE) Move.cue(s.setups[lane].input) else ""
         val x0 = gx + gw + 10 * dp; val y0 = sky + band * lane
+        val start = jumpCue(s, lane)
         val now = cue.isNotEmpty() && v.hurdles.withIndex().any { (i, h) -> v.outcomes[i] == null && t in h.appears - 300..h.deadline }
         with(art) {
-            if (cue.isNotEmpty() && t < 0) {       // before the start: what to do and when, big enough to read from a chair
-                sign(cue, size.width * 0.5f, y0 + band * 0.44f, 34 * dp, Paints.Marigold, align = Align.CENTER)
-                note("when the striped zone is under you", size.width * 0.5f, y0 + band * 0.68f, 20 * dp, Paints.Milk, Align.CENTER, Paints.Ink)
+            if (start.isNotEmpty() && t < 0) {       // before the start: what to do and when, big enough to read from a chair
+                sign(start, size.width * 0.5f, y0 + band * 0.44f, 34 * dp, Paints.Marigold, align = Align.CENTER)
+                note((if (s.setups.count { it.kind != InputKind.BOT } == 1) "Do it" else if (left) "Left player, do it" else "Right player, do it") + " when the striped zone is under you", size.width * 0.5f, y0 + band * 0.68f, 20 * dp, Paints.Milk, Align.CENTER, Paints.Ink)
             } else if (now) sign("$cue!", size.width * 0.40f, y0 + band * 0.34f, 28 * dp, Paints.Marigold, align = Align.LEFT)
             else if (cue.isNotEmpty() || extra > 0) note(listOfNotNull(cue.ifEmpty { null }, "Fair fight: +$extra ms".takeIf { extra > 0 }).joinToString(". "), x0, y0 + band * 0.14f, 14 * dp, Paints.Milk, Align.LEFT, Paints.Ink)
         }

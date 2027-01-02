@@ -88,7 +88,7 @@ private fun Lesson(game: Game) {
         }
     }
     val step = teach.step
-    LaunchedEffect(step) { teach.spoken(step)?.let { game.sound.voiceOn = game.flags[Flag.VOICE]; game.sound.say(it) } }
+    val talk = game.after == Screen.TALK                            // here the movement picks words instead of jumping
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize()) { for (lane in game.people) SeatPanel(game, lane, Modifier.weight(1f).fillMaxHeight()) }
         Canvas(Modifier.fillMaxSize()) { truckBand(0f, 15.dp.toPx(), flip = true); truckBand(size.height - 15.dp.toPx(), 15.dp.toPx()) }
@@ -97,22 +97,22 @@ private fun Lesson(game: Game) {
         Column(Modifier.align(Alignment.TopCenter).safe().semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
             val title = when {
                 problem != null -> "Camera trouble"
-                step == Step.WAIT && ready -> "Do this to jump"
+                step == Step.WAIT && ready -> if (talk) "Do this to pick a word" else "Do this to jump"
                 step == Step.DONE && teach.failed.isNotEmpty() -> "Try that again"
                 step == Step.DONE && game.people.any { game.players[it].taught?.weak == true } -> "Go bigger"
                 step != Step.WAIT && step != Step.DONE && !ready -> "Come back!"
                 step == Step.DONE && !game.flags[Flag.LEARN] -> "Use your eyebrows"
-                step == Step.DONE && game.people.all { game.players[it].model != null } -> "Fill your bar to jump"
+                step == Step.DONE && game.people.all { game.players[it].model != null } -> if (talk) "Fill your bar to pick" else "Fill your bar to jump"
                 else -> step.say
             }
             Sign(title, size = if (step.isGo) 60.sp else 44.sp, color = if (step.isGo) Paints.Marigold else Paints.Milk, maxWidth = 560.dp)
             val hint = problem ?: when {
                 step == Step.WAIT && ready -> ""
-                step == Step.DONE && !game.flags[Flag.LEARN] -> "Raise them to jump"
+                step == Step.DONE && !game.flags[Flag.LEARN] -> if (talk) "Raise them to pick a word" else "Raise them to jump"
                 step == Step.WAIT && game.mode == Mode.SOLO -> "Face the phone"
                 step == Step.WAIT -> "Sit side by side, faces to the phone"
-                step == Step.READY -> "First one in ${teach.left}"
-                step == Step.TALK -> "So talking never makes you jump"
+                step == Step.READY -> if (teach.listening) "Start when you hear the drum" else "First one in ${teach.left}"
+                step == Step.TALK -> if (talk) "So talking never picks a word" else "So talking never makes you jump"
                 step.isGo -> "${step.attempt + 1} of 3. Hold it"
                 step == Step.REST1 || step == Step.REST2 -> "Next one in ${teach.left}"
                 else -> ""
@@ -211,7 +211,7 @@ private fun Order(game: Game, lane: Int) {
     val text = when {
         lane !in teach.lanes -> "Wait for the other side"
         s == Step.RELAX -> if (lane in teach.openMouths) "Close your mouth" else "Mouth closed, face still"
-        s == Step.TALK -> "Just talk"
+        s == Step.TALK -> "Say your name out loud"
         s == Step.READY -> say
         s.isGo -> "$say!"
         else -> "Relax your face"

@@ -26,7 +26,7 @@ class MoveBoardTest {
 
     private val all = BodyMove.entries.toSet() - setOf(BodyMove.LEAN_LEFT, BodyMove.LEAN_RIGHT, BodyMove.TAUGHT)
 
-    /** Plays a made-up player to the board at 30 pictures a second: two seconds of rest, then [play], timed from 0. */
+    /** Plays a made-up player to the board at 30 pictures a second: rest until it has learned, then [play], timed from 0. */
     private class Rig(moves: Set<BodyMove>, private val fps: Int = 30) {
         val board = MoveBoard(moves, Firm.NORMAL, DefaultSettings); private var t = 10_000L
         val got = ArrayList<Pair<BodyMove, Long>>()
@@ -36,8 +36,8 @@ class MoveBoardTest {
         }
         fun play(ms: Long, f: Rig.(Long) -> Unit): List<BodyMove> {
             val step = 1000L / fps
-            for (r in 0..2100L step step) frame(r + 10_000)
-            t = 12_200
+            for (r in 0..MoveBoard.REST_MS + 100 step step) frame(r + 10_000)
+            t = 10_000 + MoveBoard.REST_MS + 200
             for (n in 0..ms step step) { at = t + n; f(n) }
             return got.map { it.first }
         }
@@ -53,8 +53,10 @@ class MoveBoardTest {
     /** Coming closer or turning to talk changes how wide the eyes look. Neither is a lean to the side. */
     @Test fun leaningInIsNotLeaningSideways() {
         val b = MoveBoard(setOf(BodyMove.LEAN_LEFT, BodyMove.LEAN_RIGHT), Firm.NORMAL, DefaultSettings); val x = FloatArray(52)
-        for (t in 0..2400L step 33) b.push(t, Pose(0f, 0.6f, 0.2f), x, 0f)
-        for (t in 2433..5000L step 33) assertNull(b.push(t, Pose(0f, 0.6f, if (t < 3500) 0.15f else 0.28f), x, 0f))
+        val rest = MoveBoard.REST_MS + 400
+        for (t in 0..rest step 33) b.push(t, Pose(0f, 0.6f, 0.2f), x, 0f)
+        assertTrue(b.ready)
+        for (t in rest + 33..rest + 2600 step 33) assertNull(b.push(t, Pose(0f, 0.6f, if (t < rest + 1100) 0.15f else 0.28f), x, 0f))
     }
 
     @Test fun aTiltIsCaughtQuickly() {
@@ -63,7 +65,7 @@ class MoveBoardTest {
 
     @Test fun nothingFiresWhileLearningRest() {
         val b = MoveBoard(all, Firm.NORMAL, DefaultSettings)
-        for (t in 0..1900L step 33) assertNull(b.push(t, Pose(if (t > 800) 20f else 0f, 0.6f, 0.2f), FloatArray(52), 0f))
+        for (t in 0..MoveBoard.REST_MS - 100 step 33) assertNull(b.push(t, Pose(if (t > 800) 20f else 0f, 0.6f, 0.2f), FloatArray(52), 0f))
         assertFalse(b.ready); assertTrue(b.restLeftMs in 1..200)
     }
 

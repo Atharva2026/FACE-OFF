@@ -22,13 +22,17 @@ import kotlin.math.exp
  * pot, then hold it to break the pot. It only picks faces everyone playing has already pulled in the warm-up.
  */
 class Kaunsa(private val game: Game) {
-    enum class Stage(val ms: Long) { START(0), RELAX(3000), PULL(9000), HUNT(0), FOUND(5200), OVER(0) }
+    enum class Stage(val ms: Long) { START(0), RELAX(3000), PULL(6 * ASK_MS), BRIEF(0), NEXT(1500), HUNT(0), FOUND(5200), OVER(0) }
 
     var stage by mutableStateOf(Stage.START); private set
     var left by mutableIntStateOf(0); private set
     var progress by mutableFloatStateOf(0f); private set
     var openMouths by mutableStateOf<List<Int>>(emptyList()); private set
     var away by mutableStateOf(false); private set
+    /** The instruction is still being said, so the clock waits. */
+    var listening by mutableStateOf(false); private set
+    /** Which face the warm-up is asking for. */
+    var ask by mutableIntStateOf(-1); private set
     var round by mutableIntStateOf(1); private set
     var secret by mutableStateOf<SecretFace?>(null); private set
     var hinted by mutableStateOf(false); private set
@@ -55,7 +59,7 @@ class Kaunsa(private val game: Game) {
 
     val lanes get() = game.people
 
-    private fun set(s: Stage) { stage = s; live = s; spent = 0; waited = 0; progress = 0f; open.fill(false); openMouths = emptyList(); left = ((s.ms + 999) / 1000).toInt(); last = SystemClock.elapsedRealtime(); stageAt = last }
+    private fun set(s: Stage) { stage = s; live = s; spent = 0; waited = 0; progress = 0f; listening = false; ask = -1; open.fill(false); openMouths = emptyList(); left = ((s.ms + 999) / 1000).toInt(); last = SystemClock.elapsedRealtime(); stageAt = last }
 
     fun clear() { hunt = null; secret = null; round = 1; score[0] = 0; score[1] = 0; times.clear(); used.clear(); near.fill(0f); raw.fill(0f); away = false; hinted = false; finder = null; set(Stage.START) }
 
@@ -66,17 +70,25 @@ class Kaunsa(private val game: Game) {
     }
 
     /** The same people, whose faces it already knows. */
-    fun again() { clear(); look() }
+    fun again() { clear(); next() }
 
-    private fun look() {
+    private fun deal() {
         secret = synchronized(guard) { SecretFace.pick(random, lanes.map { who[it] }, round, used) }.also { used += it.parts }
-        hunt = Hunt(lanes.size); near.fill(0f); hinted = false; finder = null; step = 0
+        hunt = null; near.fill(0f); raw.fill(0f); hinted = false; finder = null; step = 0
         game.diary.note(TAG, "round $round secret ${secret?.parts}")
-        set(Stage.HUNT); game.sound.play(Fx.DHA)
-        say(if (secret!!.parts.size == 2) "This time it is two faces at once." else if (round == 1) "One face lifts you to the pot. Find it, and hold it." else "A new secret face. Find it.")
     }
 
-    private fun say(text: String) { game.sound.voiceOn = game.flags[Flag.VOICE]; game.sound.say(text) }
+    /** The rules, for as long as anybody wants to read them. */
+    private fun brief() { deal(); set(Stage.BRIEF); game.sound.play(Fx.TIN); say("The phone picked one of those faces. Find it, and hold it until your pot breaks. Tap the button when you are ready.") }
+    fun ready() { if (stage == Stage.BRIEF) seek() }
+    /** Later rounds only need to hear what changed. */
+    private fun next() {
+        deal(); set(Stage.NEXT); game.sound.play(Fx.TIN)
+        say(if (secret!!.parts.size == 2) "Now the secret is two faces at the same time. Make both together, and hold them." else "There is a new secret face. Find it, and hold it.")
+    }
+    private fun seek() { hunt = Hunt(lanes.size); set(Stage.HUNT); game.sound.play(Fx.DHA); game.buzz(40, 180) }
+
+    private fun say(text: String, hold: Boolean = true) { game.sound.voiceOn = game.flags[Flag.VOICE]; game.sound.say(text, hold) }
 
     /** From the camera. */
     fun face(lane: Int, x: FloatArray) {
@@ -93,22 +105,25 @@ class Kaunsa(private val game: Game) {
 
     /** Once per display frame. */
     fun tick() {
-        val s = stage; if (s == Stage.START || s == Stage.OVER) return
+        val s = stage; if (s == Stage.START || s == Stage.BRIEF || s == Stage.OVER) return
         val t = SystemClock.elapsedRealtime(); val dt = (t - last).coerceIn(0, 50); last = t
         if (s != Stage.FOUND) { away = lanes.any { !game.faceSeen(it) }; if (away) return }
         if (s == Stage.HUNT) return look(dt)
+        listening = game.sound.talking; if (listening) return
         openMouths = if (s == Stage.RELAX && waited < PATIENCE) lanes.filter { open[it] } else emptyList()
         if (openMouths.isNotEmpty()) { waited += dt; return }
+        // One face at a time, named on the screen and out loud.
+        if (s == Stage.PULL) { val n = (spent / ASK_MS).toInt().coerceAtMost(ASKS.lastIndex); if (n != ask) { ask = n; game.sound.play(Fx.DHA, 0.7f); game.buzz(40, 180); say(ASKS[n], hold = false) } }
         spent += dt; progress = (spent.toFloat() / s.ms).coerceIn(0f, 1f); left = ((s.ms - spent + 999) / 1000).toInt().coerceAtLeast(1)
         if (spent < s.ms) return
         when (s) {
-            Stage.RELAX -> { set(Stage.PULL); game.sound.play(Fx.DHA); game.buzz(40, 180); say("Now pull every face you know. Big ones.") }
+            Stage.RELAX -> { set(Stage.PULL); say("Now copy each face the phone asks for. Make it big.") }
             Stage.PULL -> {
                 val can = synchronized(guard) { lanes.map { l -> Pulled.entries.filter { who[l].can(it) } } }
-                game.diary.note(TAG, "can pull $can"); look()
+                game.diary.note(TAG, "can pull $can"); brief()
             }
-            Stage.FOUND -> if (round >= ROUNDS || score.max() > ROUNDS / 2 && lanes.size > 1) finish() else { round++; look() }
-            else -> Unit
+            Stage.FOUND -> if (round >= ROUNDS || score.max() > ROUNDS / 2 && lanes.size > 1) finish() else { round++; next() }
+            Stage.NEXT -> seek()
         }
     }
 
@@ -136,7 +151,7 @@ class Kaunsa(private val game: Game) {
     private fun finish() { set(Stage.OVER); game.sound.play(Fx.HORN); say(verdict()) }
 
     /** Only where on the face to look. */
-    fun hint(): String { val p = secret?.parts ?: return ""; return if (p.size == 2) "One is above your nose, the other below" else if (p[0] == Pulled.NOSE) "Right in the middle of your face" else if (p[0].upper) "It is above your nose" else "It is below your nose" }
+    fun hint(): String { val p = secret?.parts ?: return ""; return if (p.size == 2) "Hint: one is your eyes or eyebrows, the other is your mouth" else if (p[0].upper) "Hint: use your eyes or eyebrows" else "Hint: use your mouth" }
 
     fun verdict(): String = when {
         lanes.size == 1 -> if (times.isEmpty()) "No pots broken" else "${times.size} of $ROUNDS pots. Fastest: ${seconds(times.min())}"
@@ -147,7 +162,10 @@ class Kaunsa(private val game: Game) {
     fun seconds(tenths: Int) = "${tenths / 10}.${tenths % 10} seconds"
 
     /** The presenter's corner. */
-    fun skip(): Boolean = when (stage) { Stage.HUNT -> { finder = null; done(Fx.BELL, "It was: ${secret!!.say}."); true }; Stage.FOUND -> { finish(); true }; else -> false }
+    fun skip(): Boolean = when (stage) { Stage.BRIEF -> { ready(); true }; Stage.HUNT -> { finder = null; done(Fx.BELL, "It was: ${secret!!.say}."); true }; Stage.FOUND -> { finish(); true }; else -> false }
 
-    companion object { const val ROUNDS = 3; private const val PATIENCE = 6000L; private const val TAG = "Kaunsa" }
+    companion object {
+        private const val ASK_MS = 2600L
+        val ASKS = SecretFace.ASKED.map { it.first }
+        const val ROUNDS = 3; private const val PATIENCE = 6000L; private const val TAG = "Kaunsa" }
 }

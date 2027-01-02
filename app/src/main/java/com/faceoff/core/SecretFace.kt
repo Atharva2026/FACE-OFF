@@ -53,9 +53,14 @@ class SecretFace(val parts: List<Pulled>) {
     companion object {
         private val SAFE = listOf(Pulled.OPEN, Pulled.SMILE, Pulled.BROWS_UP)
 
-        /** Only faces everybody here has already pulled. Round 3 wants two at once, one from each half of the face. */
+        /** The warm-up: what it asks for, and the faces that answer it. The secret is always one of these, so nobody has to guess a face they never knew they made. */
+        val ASKED = listOf("Raise your eyebrows" to listOf(Pulled.BROWS_UP), "Open your mouth wide" to listOf(Pulled.OPEN), "Smile big" to listOf(Pulled.SMILE),
+            "Push your lips out" to listOf(Pulled.POUT), "Frown, like you're angry" to listOf(Pulled.BROWS_DOWN), "Wink one eye" to listOf(Pulled.WINK_LEFT, Pulled.WINK_RIGHT))
+        private val POOL = ASKED.flatMap { it.second }
+
+        /** Only faces everybody here was asked for and has already pulled. Round 3 wants two at once, one from each half of the face. */
         fun pick(random: Random, who: List<Repertoire>, round: Int, used: Set<Pulled> = emptySet()): SecretFace {
-            val can = Pulled.entries.filter { p -> who.all { it.can(p) } }.ifEmpty { SAFE }
+            val can = POOL.filter { p -> who.all { it.can(p) } }.ifEmpty { SAFE }
             val fresh = can.filter { it !in used }.ifEmpty { can }
             fun one(of: List<Pulled>) = of[random.nextInt(of.size)]
             if (round >= 3) { val up = can.filter { it.upper }; val low = can.filter { !it.upper }; if (up.isNotEmpty() && low.isNotEmpty()) return SecretFace(listOf(one(up), one(low))) }

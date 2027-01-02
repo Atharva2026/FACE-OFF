@@ -63,7 +63,7 @@ private fun Street(game: Game) {
             sunburst(Offset(size.width / 2, size.height * 1.1f), Paints.Night, lerp(Paints.Night, Paints.Rani, 0.16f), if (motionOn) t * 1.5f else 0f, rays = 14)
             houses()
             bunting(t)
-            for (lane in lanes) {
+            if (s != Stage.BRIEF) for (lane in lanes) {
                 val x = size.width * (if (alone) 0.5f else if (lane == 0) 0.2f else 0.8f); val pot = Offset(x, size.height * 0.27f); val r = size.height * 0.095f
                 val near = when (s) { Stage.HUNT -> k.near[lane]; Stage.FOUND -> if (k.finder == lane) 1f else 0.25f; else -> 0f }
                 val held = if (s == Stage.HUNT) k.held(lane).coerceIn(0f, 1f) else 0f
@@ -85,20 +85,26 @@ private fun Street(game: Game) {
             truckBand(0f, 15.dp.toPx(), flip = true); truckBand(size.height - 15.dp.toPx(), 15.dp.toPx())
         }
 
-        Column(Modifier.align(if (alone && s != Stage.START) Alignment.TopStart else Alignment.TopCenter).safe().widthIn(max = if (alone) 300.dp else 430.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        if (s == Stage.BRIEF && problem == null) HowTo(listOf("The phone picked one face you just made. It won't say which.", "Try your faces one at a time. Your mask climbs when you're close.",
+            "At the top, hold that face until the pot breaks.", if (alone) "There are three rounds." else "You both play at once. First to break a pot wins the round."),
+            if (alone) "I'm ready" else "We're ready", Modifier.align(Alignment.Center).width(560.dp)) { k.ready() }
+
+        if (s != Stage.BRIEF || problem != null) Column(Modifier.align(if (alone && s != Stage.START) Alignment.TopStart else Alignment.TopCenter).safe().widthIn(max = if (alone) 300.dp else 430.dp).semantics { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = if (alone && s != Stage.START) Alignment.Start else Alignment.CenterHorizontally) {
-            val away = k.away && s != Stage.START && s != Stage.OVER && s != Stage.FOUND
+            val away = k.away && s != Stage.START && s != Stage.BRIEF && s != Stage.OVER && s != Stage.FOUND
             val title = when {
                 problem != null -> "Camera trouble"
                 away -> "Come back!"
-                else -> when (s) { Stage.START -> "Kaunsa Muh?"; Stage.RELAX -> "Relax your face"; Stage.PULL -> "Pull every face!"; Stage.HUNT -> if (k.secret?.parts?.size == 2) "Kaunse do muh?" else "Kaunsa muh?"; Stage.FOUND -> k.secret?.say ?: ""; Stage.OVER -> if (alone) "Handi toot gayi!" else "Govinda!" }
+                else -> when (s) { Stage.START -> "Kaunsa Muh?"; Stage.RELAX -> "Relax your face"; Stage.PULL -> if (k.listening || k.ask < 0) "Get ready" else Kaunsa.ASKS[k.ask]; Stage.BRIEF -> "How to play"; Stage.NEXT -> if (k.secret?.parts?.size == 2) "Two faces at once" else "A new face"; Stage.HUNT -> if (k.secret?.parts?.size == 2) "Kaunse do muh?" else "Kaunsa muh?"; Stage.FOUND -> k.secret?.say ?: ""; Stage.OVER -> if (alone) "Handi toot gayi!" else "Govinda!" }
             }
             Sign(title, size = if (s == Stage.START || s == Stage.OVER || s == Stage.PULL) 46.sp else 38.sp, maxWidth = if (alone && s != Stage.START) 290.dp else 420.dp)
             val line = problem ?: when (s) {
-                Stage.START -> "One secret face lifts you to the pot. Nobody tells you which"
-                Stage.RELAX -> if (k.openMouths.isNotEmpty()) "Close your mouth first" else "Mouth closed. Your turn in ${k.left}"
-                Stage.PULL -> "Brows, mouth, cheeks, winks, all of them. ${k.left}"
-                Stage.HUNT -> if (k.hinted) k.hint() else if (k.secret?.parts?.size == 2) "Two faces at the same time" else "Try faces. Climb, then hold it"
+                Stage.START -> "Find the secret face that lifts you up, and break the pot"
+                Stage.RELAX -> if (k.openMouths.isNotEmpty()) "Close your mouth first" else "Mouth closed, face still. ${k.left}"
+                Stage.PULL -> if (k.listening || k.ask < 0) "Copy each face the phone asks for" else "Make it big. Face ${k.ask + 1} of ${Kaunsa.ASKS.size}"
+                Stage.BRIEF -> ""
+                Stage.NEXT -> if (k.secret?.parts?.size == 2) "Make both together, and hold them" else "Find it, and hold it"
+                Stage.HUNT -> if (k.hinted) k.hint() else if (k.secret?.parts?.size == 2) "Make two faces together. Hold the pair that climbs" else "Try your faces one by one. Hold the one that climbs"
                 Stage.FOUND -> k.finder?.let { "${if (alone) "You" else Hasna.side(it) + " player"} held it after ${k.seconds(k.times.last())}" } ?: "That was it. Nobody held it in time"
                 Stage.OVER -> k.verdict()
             }

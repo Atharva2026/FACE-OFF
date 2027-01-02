@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BadParcel, FlightRecorder, KiteFight, course, open, pack, readFlight, tidy } from '../kite.js';
+import { BadParcel, FlightRecorder, KiteFight, course, open, pack, readFlight, readMs, tidy } from '../kite.js';
 import { Reach } from '../face.js';
 
 // Written by FlightTest.kt: a flight the app recorded, and the fight the app had against it.
@@ -53,4 +53,9 @@ test('a movement becomes a height', () => {
   for (let i = 0; i < 20; i++) r.relax(face(0.1)); for (let i = 0; i < 40; i++) r.stretch(face(0.1 + 0.6 * i / 40)); assert.ok(r.finish());
   assert.ok(r.value(face(0.1)) < 0.01); assert.ok(Math.abs(r.value(face(0.35)) - 0.5) < 0.1);
   const still = new Reach([3, 4, 5]); for (let i = 0; i < 20; i++) { still.relax(face(0.1)); still.stretch(face(0.13)); } assert.equal(still.finish(), false);
+});
+
+test('gives the same reading time as the app', () => {
+  assert.equal(readMs(''), 0);
+  assert.equal(readMs('Relax your face. Mouth closed.'), 700 + 5 * 380 + 250);
 });

@@ -104,7 +104,7 @@ private fun Studio(game: Game, choose: () -> Unit) {
                     with(mask) { if (face != null) mask(face, area, Paints.Rani, if (on) s.alike else 0f) else emptyMask(area, Paints.Milk) }
                 }
                 Panel(Modifier.fillMaxWidth(), band = null, pad = 8.dp) {
-                    Txt(problem ?: if (!seen) "Face the phone" else if (on) "Make any face" else if (s.openMouth) "Close your mouth first" else "Relax your face. ${s.left}", bold = true, size = 17.sp)
+                    Txt(problem ?: if (!seen) "Face the phone" else if (on) "Make any face" else if (s.openMouth) "Close your mouth first" else "Relax your face, mouth closed. ${s.left}", bold = true, size = 17.sp)
                     Txt(s.news ?: "${s.faces.size} faces to pick from", size = 14.sp, lines = 2)
                 }
             }

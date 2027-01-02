@@ -64,7 +64,8 @@ class RaceSession(val seed: Int, val hurdles: List<Hurdle>, val setups: List<Lan
     /** Race time for a moment on the elapsedRealtime clock. Negative during the countdown. */
     fun clock(elapsedMs: Long): Long = (if (paused) pausedAt else elapsedMs) - startMs
 
-    fun begin(nowMs: Long) = synchronized(lock) { startMs = nowMs + COUNTDOWN_MS; lastTick = nowMs }
+    /** [waitMs] is for the instructions. The count of three comes after them. */
+    fun begin(nowMs: Long, waitMs: Long = 0) = synchronized(lock) { startMs = nowMs + waitMs + COUNTDOWN_MS; lastTick = nowMs }
 
     fun pause(nowMs: Long) = synchronized(lock) { if (!paused && !finished) { pausedAt = nowMs; paused = true } }
 

@@ -18,11 +18,11 @@ import kotlinx.coroutines.launch
 class Teach(private val game: Game) {
     enum class Step(val ms: Long, val say: String) {
         WAIT(0, "Get in the frame"),
-        RELAX(3000, "Relax"), READY(6000, "Get ready"),
-        GO1(1800, "Now!"), REST1(2200, "Relax"),
-        GO2(1800, "Again!"), REST2(2200, "Relax"),
-        GO3(1800, "Last time!"), REST3(1500, "Relax"),
-        TALK(3500, "Now say your name"),
+        RELAX(3000, "Relax"), READY(3500, "Get ready"),
+        GO1(2200, "Now!"), REST1(2800, "Relax"),
+        GO2(2200, "Again!"), REST2(2800, "Relax"),
+        GO3(2200, "Last time!"), REST3(1500, "Relax"),
+        TALK(4000, "Now say your name"),
         DONE(0, "Learned");
         val isGo get() = name.startsWith("GO")
         val isRest get() = name.startsWith("REST")
@@ -43,13 +43,15 @@ class Teach(private val game: Game) {
     var openMouths by mutableStateOf<List<Int>>(emptyList()); private set
     /** Whole seconds left in this step, counting the one under way. */
     var left by mutableStateOf(0); private set
+    /** The instruction is still being said, so the clock waits. */
+    var listening by mutableStateOf(false); private set
     private val open = BooleanArray(2)
     private var lastTick = 0L
     @Volatile private var live = Step.WAIT
 
     fun reset() { set(Step.WAIT); lanes = emptyList(); failed = emptySet(); synchronized(lock) { recorders = emptyMap() } }
 
-    private fun set(s: Step) { step = s; live = s; spent = 0; waited = 0; openMouths = emptyList(); open.fill(false); left = ((s.ms + 999) / 1000).toInt(); progress = 0f; lastTick = SystemClock.elapsedRealtime() }
+    private fun set(s: Step) { step = s; live = s; spent = 0; waited = 0; openMouths = emptyList(); open.fill(false); left = ((s.ms + 999) / 1000).toInt(); progress = 0f; lastTick = SystemClock.elapsedRealtime(); listening = false; spoken(s)?.let { game.sound.voiceOn = game.flags[Flag.VOICE]; game.sound.say(it) } }
 
     fun begin(who: List<Int>) {
         if (!game.flags[Flag.LEARN]) { who.forEach { game.players[it].reset() }; lanes = who; set(Step.DONE); return }
@@ -62,8 +64,8 @@ class Teach(private val game: Game) {
     /** What the phone says at the start of a step, naming each side. */
     fun spoken(s: Step): String? = when (s) {
         Step.RELAX -> "Relax your face. Mouth closed."
-        Step.TALK -> "Now just say your name."
-        Step.READY -> lanes.joinToString(" ") { l -> (if (game.people.size == 1) "" else if (l == 0) "Left player: " else "Right player: ") + game.players[l].asked.say + "." } + " Do it when you hear the drum."
+        Step.TALK -> "Well done. Now relax, and say your name out loud."
+        Step.READY -> lanes.joinToString(" ") { l -> (if (game.people.size == 1) "" else if (l == 0) "Left player: " else "Right player: ") + game.players[l].asked.say + "." } + " Do it each time you hear the drum. Three times."
         else -> null
     }
 
@@ -88,6 +90,7 @@ class Teach(private val game: Game) {
         val now = SystemClock.elapsedRealtime()
         val dt = (now - lastTick).coerceIn(0, 100); lastTick = now
         if (lanes.any { !game.faceSeen(it) }) return null
+        listening = game.sound.talking; if (listening) return null
         openMouths = if (step == Step.RELAX && waited < PATIENCE) lanes.filter { open[it] } else emptyList()
         if (openMouths.isNotEmpty()) { waited += dt; return null }
         spent += dt

@@ -116,5 +116,5 @@ class MoveBoard(val moves: Set<BodyMove>, private val firm: Firm, private val ta
         return best
     }
 
-    companion object { const val REST_MS = 2000L; const val GAP_MS = 200L; const val BACK_MS = 400L; private const val DRIFT_MS = 6000f; private const val STEADY_MS = 3000L }
+    companion object { const val REST_MS = 3000L; const val GAP_MS = 200L; const val BACK_MS = 400L; private const val DRIFT_MS = 6000f; private const val STEADY_MS = 3000L }
 }

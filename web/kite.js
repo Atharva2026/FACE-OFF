@@ -87,6 +87,9 @@ export function course(random = Math.random) {
 }
 
 /** Lane 0 is the person here. Lane 1 is [rival], flown again from its record. */
+/** Long enough to read [text] without hurrying. The app has the same rule in Reading.kt. */
+export function readMs(text) { const words = text.trim().split(/\s+/).filter(Boolean).length; return words ? 700 + words * 380 + (text.match(/[.!?:]\s/g) ?? []).length * 250 : 0; }
+
 export class KiteFight {
   constructor({ goal, course, rival = null }) {
     Object.assign(this, { goal, course, rival, height: [0, 0], score: [0, 0], shocked: [false, false], phase: 'SHOW', spent: 0, round: 1, wire: course[0], wireBefore: course[0], winner: null, touching: [0, 0], late: [0, 0] });

@@ -125,7 +125,7 @@ class KhidkiWindow(private val service: AccessibilityService, screen: () -> Pair
         val flash = if (k.lastActAt == 0L) 0f else 1f - (now - k.lastActAt) / FLASH_MS
         val face = k.face
         khidki(Rect(4.dp.toPx(), 2.dp.toPx(), size.width - 4.dp.toPx(), 96.dp.toPx()), swing, k.lastAct, flash) { r -> if (face != null) with(masks) { mask(face, r.inflate(r.width * 0.16f), Paints.Rani, flash.coerceIn(0f, 1f)) } else with(masks) { emptyMask(r, Paints.Milk) } }
-        val words = when (phase) { Phase.LEARNING -> "Sit normally ${(k.board.restLeftMs + 999) / 1000}"; Phase.NO_FACE -> "Come closer"; Phase.TROUBLE -> "Camera is busy"; Phase.CLOSED -> if (k.controls.sticks) "Tap to play" else "Camera off"; Phase.WATCHING -> "" }
+        val words = when (phase) { Phase.LEARNING -> "Sit still ${(k.board.restLeftMs + 999) / 1000}"; Phase.NO_FACE -> "Come closer"; Phase.TROUBLE -> "Camera is busy"; Phase.CLOSED -> "Tap to play"; Phase.WATCHING -> "" }
             .let { if (k.controls.sticks && !shut) k.handWords(now) else it }
         if (words.isNotEmpty()) plate(words)
         if (shut) { button(0, "Setup", Paints.Cobalt); button(1, "Stop", Paints.Vermilion) }

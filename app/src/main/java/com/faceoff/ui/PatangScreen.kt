@@ -98,14 +98,19 @@ private fun Rooftops(game: Game) {
             truckBand(0f, 15.dp.toPx(), flip = true); truckBand(size.height - 15.dp.toPx(), 15.dp.toPx())
         }
 
-        Column(Modifier.align(Alignment.TopCenter).safe().semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
-            val away = p.away && s != Stage.START && s != Stage.OVER
+        if (s == Stage.BRIEF && problem == null) HowTo(listOf(
+            if (faces.isEmpty()) "Slide your finger up to fly high, down to fly low." else "Move a little to fly low. Move a lot to fly high.",
+            "Stay just under the wire. Touch it and you lose the point.", "The higher kite wins the point. First to 3 wins.", "You get 8 seconds to practise first."),
+            if (game.mode == Mode.SOLO) "I'm ready" else "We're ready", Modifier.align(Alignment.Center).width(440.dp)) { p.ready() }
+
+        if (s != Stage.BRIEF || problem != null) Column(Modifier.align(Alignment.TopCenter).safe().semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+            val away = p.away && s != Stage.START && s != Stage.BRIEF && s != Stage.OVER
             val title = when {
                 problem != null -> "Camera trouble"
                 away -> "Come back!"
                 s == Stage.START -> if (p.faint.isEmpty()) "Patang" else "Go bigger"
                 s == Stage.RELAX -> "Relax your face"
-                s == Stage.STRETCH -> "All the way up!"
+                s == Stage.STRETCH -> if (p.listening) "Get ready" else "Now! Big as you can"
                 s == Stage.OVER -> if (f?.leader == null) "Barabar!" else "Bo kaata!"
                 phase == Phase.PECH -> "Hold it! $count"
                 phase == Phase.AFTER -> if (f?.winner == null) "Nobody is cut" else "Bo kaata!"
@@ -113,10 +118,11 @@ private fun Rooftops(game: Game) {
             }
             Sign(title, size = if (s == Stage.START || s == Stage.OVER) 50.sp else 38.sp, color = if (phase == Phase.PECH && s == Stage.FIGHT) Paints.Milk else Paints.Marigold, maxWidth = 440.dp)
             val line = problem ?: when (s) {
-                Stage.START -> if (p.faint.isEmpty()) "The higher kite cuts. Don't touch the wire" else if (p.faint.size == 2) "We hardly saw either of you move" else "${if (faces.size == 1) "" else Hasna.side(p.faint.first()) + " player: "}we hardly saw that move"
-                Stage.RELAX -> if (p.openMouths.isNotEmpty()) "Close your mouth first" else "Mouth closed. Your turn in ${p.left}"
-                Stage.STRETCH -> "Hold it there. ${p.left}"
-                Stage.FIGHT -> when (phase) { Phase.AFTER -> p.news; Phase.SHOW -> if (f?.round == 1) "Practise now. The wire is live in $count" else "The wire is live in $count"; else -> "" }
+                Stage.START -> if (p.faint.isEmpty()) "Your movement flies your kite. The higher kite wins" else if (p.faint.size == 2) "We hardly saw either of you move" else "${if (faces.size == 1) "" else Hasna.side(p.faint.first()) + " player: "}we hardly saw that move"
+                Stage.RELAX -> if (p.openMouths.isNotEmpty()) "Close your mouth first" else "Mouth closed, face still. ${p.left}"
+                Stage.STRETCH -> if (p.listening) "Start when you hear the drum" else "Hold it there. ${p.left}"
+                Stage.BRIEF -> ""
+                Stage.FIGHT -> when (phase) { Phase.AFTER -> p.news; Phase.SHOW -> if (f?.round == 1) "Practise now. It counts in $count" else "New height. It counts in $count"; else -> "" }
                 Stage.OVER -> p.verdict()
             }
             if (line.isNotEmpty()) Panel(Modifier.padding(top = 2.dp).widthIn(max = 470.dp), band = null, pad = 6.dp) { Txt(line, bold = true, size = 16.sp, align = TextAlign.Center) }
@@ -127,7 +133,7 @@ private fun Rooftops(game: Game) {
             val pl = game.players[lane]
             when {
                 s == Stage.START && lane in faces -> Panel(band = null, pad = 6.dp) { if (!seen[lane] && game.mode == Mode.FACES) Txt("Nobody here yet", size = 14.sp); Txt(pl.asked.say, bold = true, size = 16.sp, lines = 1); TextButton("Change") { pl.asked = pl.asked.next } }
-                s == Stage.STRETCH && lane in faces -> Sign("${pl.asked.say}!", size = 26.sp, maxWidth = 250.dp)
+                (s == Stage.STRETCH || s == Stage.BRIEF) && lane in faces -> Sign(pl.asked.say + if (s == Stage.STRETCH && !p.listening) "!" else "", size = 26.sp, maxWidth = if (s == Stage.BRIEF) 180.dp else 250.dp)
                 s == Stage.FIGHT && phase != Phase.AFTER -> Panel(band = null, pad = 5.dp) { Txt(when (advice[lane]) { KiteFight.Advice.UP -> "Higher! ${if (lane in faces) pl.asked.say else "Slide up here"}"; KiteFight.Advice.GOOD -> "Good. Hold it there"; else -> if (lane in faces) "Too high! Do it less" else "Too high! Slide down" }, bold = true, size = 15.sp, lines = 1) }
             }
         }

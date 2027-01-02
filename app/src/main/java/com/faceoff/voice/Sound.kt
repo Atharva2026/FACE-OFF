@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.faceoff.core.Reading
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -46,6 +47,9 @@ class Sound(private val context: Context) {
     @Volatile var muted = false
     private var busyUntil = 0L
     private var playing: Call? = null
+    private val pending = Reading.Wait()
+    /** The last instruction isn't over: still being said, or not up for long enough to read. */
+    val talking: Boolean get() = pending.busy(SystemClock.elapsedRealtime())
     private var stream = 0
     private var turn = 0
 
@@ -83,8 +87,8 @@ class Sound(private val context: Context) {
             t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) = Unit
                 override fun onDone(id: String?) { main.post { finished(id) } }
-                @Deprecated("Deprecated in Java") override fun onError(id: String?) { main.post { next() } }
-                override fun onError(id: String?, code: Int) { main.post { next() } }
+                @Deprecated("Deprecated in Java") override fun onError(id: String?) { main.post { failed(id) } }
+                override fun onError(id: String?, code: Int) { main.post { failed(id) } }
             })
             ttsReady = true
             val key = (t.voice?.name ?: pick.toString()).filter { it.isLetterOrDigit() }
@@ -106,7 +110,10 @@ class Sound(private val context: Context) {
         if (tts?.synthesizeToFile(l.text, Bundle(), part, "make:${l.id}") != TextToSpeech.SUCCESS) next()
     }
 
+    private fun failed(id: String?) { if (id?.startsWith(SAY) == true) finished(id) else next() }
+
     private fun finished(id: String?) {
+        if (id?.startsWith(SAY) == true) id.removePrefix(SAY).toIntOrNull()?.let(pending::said)
         if (id?.startsWith("make:") != true) return
         LINES.firstOrNull { it.id == id.removePrefix("make:") }?.let { l ->
             val f = ttsFile(l)
@@ -144,11 +151,13 @@ class Sound(private val context: Context) {
         return line
     }
 
-    /** For lines that can't be prepared, such as the AI's. Between races only. */
-    fun say(text: String) {
+    /** For lines that can't be prepared, such as instructions. Between races only. [hold]: games wait until it is over. */
+    fun say(text: String, hold: Boolean = true) {
         caption = text
         pool.stop(stream); playing = null; busyUntil = 0
-        if (voiceOn && !muted && ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "say")
+        val aloud = voiceOn && !muted && ttsReady
+        val id = if (hold) pending.start(text, SystemClock.elapsedRealtime(), aloud) else { pending.stop(); 0 }
+        if (aloud && tts?.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "$SAY$id") != TextToSpeech.SUCCESS) pending.said(id)
     }
 
     /** Said after whatever is being said now. */
@@ -157,7 +166,7 @@ class Sound(private val context: Context) {
         if (voiceOn && !muted && ttsReady) tts?.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "add")
     }
 
-    fun hush() { pool.stop(stream); tts?.stop(); busyUntil = 0; playing = null; caption = "" }
+    fun hush() { pending.stop(); pool.stop(stream); tts?.stop(); busyUntil = 0; playing = null; caption = "" }
 
     /** Sound files for the highlight reel's audio track. */
     fun fileFor(f: Fx) = File(dir, "fx_${f.name}_$FX_VERSION.wav").takeIf { it.exists() }
@@ -165,5 +174,5 @@ class Sound(private val context: Context) {
 
     fun release() { pool.release(); tts?.shutdown(); tts = null }
 
-    private companion object { const val TAG = "Sound"; const val FX_VERSION = 3 }
+    private companion object { const val TAG = "Sound"; const val SAY = "say:"; const val FX_VERSION = 3 }
 }

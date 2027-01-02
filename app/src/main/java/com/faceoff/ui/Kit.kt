@@ -25,7 +25,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -159,3 +161,13 @@ fun rememberClock(): State<Float> {
 /** Keeps content clear of the camera hole and the painted bands. */
 @Composable
 fun Modifier.safe(): Modifier = this.windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets(left = 26.dp, right = 26.dp))).padding(top = 22.dp, bottom = 22.dp)
+
+/** The rules on one card, a line for each. It stays until somebody taps, so nobody has to read fast. */
+@Composable
+fun HowTo(lines: List<String>, go: String, modifier: Modifier = Modifier, onGo: () -> Unit) {
+    Panel(modifier.semantics { liveRegion = LiveRegionMode.Polite }, pad = 13.dp) {
+        Sign("How to play", size = 28.sp, color = Paints.Rani)
+        for (l in lines) Txt(l, Modifier.padding(top = 3.dp), bold = true, size = 16.sp)
+        PlateButton(go, Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally), size = 22.sp, onClick = onGo)
+    }
+}

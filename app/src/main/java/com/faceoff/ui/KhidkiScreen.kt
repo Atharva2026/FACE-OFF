@@ -66,12 +66,12 @@ private fun Workshop(game: Game) {
         while (true) withFrameNanos {
             frame = it; problem = game.tracker.error
             line = when {
-                KhidkiService.running -> "The window is up, so the camera is off here"
-                k.controls.sticks && k.lastActAt > 0 && SystemClock.elapsedRealtime() - k.lastActAt < 900 -> k.lastAct.label + "!"
+                KhidkiService.running -> "The window is open. Go to your game and play there"
+                k.controls.sticks && k.lastActAt > 0 && SystemClock.elapsedRealtime() - k.lastActAt < 1400 -> k.lastAct.label + "!"
                 k.controls.sticks -> k.handWords(SystemClock.elapsedRealtime()).ifEmpty { if (Side.entries.all { k.hold(it) != null }) "Both sticks held" else "One stick held" }
                 k.phase == Khidki.Phase.NO_FACE -> "Come into view"
-                k.phase == Khidki.Phase.LEARNING -> "Sit normally and look at the phone"
-                k.lastActAt > 0 && SystemClock.elapsedRealtime() - k.lastActAt < 1400 -> k.lastAct.label + "!"
+                k.phase == Khidki.Phase.LEARNING -> "Sit still and look here. ${(k.board.restLeftMs + 999) / 1000}"
+                k.lastActAt > 0 && SystemClock.elapsedRealtime() - k.lastActAt < 1800 -> k.lastAct.label + "!"
                 else -> "Now try each move"
             }
         }

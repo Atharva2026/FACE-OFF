@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.faceoff.Flag
+import com.faceoff.input.Move
 import com.faceoff.game.Awaaz
 import com.faceoff.game.Game
 import com.faceoff.game.Screen
@@ -70,7 +71,7 @@ private fun Board(game: Game, camera: Boolean) {
                         problem != null -> Txt(problem!!, bold = true, size = 14.sp)
                         !seen -> { Txt("Face the phone", bold = true, size = 16.sp); Txt("The lights wait for you", size = 14.sp) }
                         a.fit == Awaaz.Fit.REST -> { Txt("Relax your face", bold = true, size = 17.sp); Txt("Mouth closed", size = 14.sp) }
-                        a.fit == Awaaz.Fit.MOVE -> { Txt("Now move!", bold = true, size = 17.sp); Txt("Hold it", size = 14.sp) }
+                        a.fit == Awaaz.Fit.MOVE -> { Txt(Move.cue(p.movement), bold = true, size = 17.sp); Txt(if (a.listening) "Start when you hear the drum" else "Now! Hold it", size = 14.sp) }
                         else -> { Txt(p.movement, bold = true, size = 17.sp, lines = 1); Txt(a.fitNote ?: game.borrowed?.let { if (it.owner.isEmpty()) "from a card" else "from ${it.owner}'s card" } ?: "picks the lit word", size = 14.sp, lines = 2) }
                     }
                 }

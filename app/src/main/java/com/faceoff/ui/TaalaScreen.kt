@@ -52,7 +52,6 @@ private fun Shop(game: Game) {
     LaunchedEffect(Unit) { game.tracker.start(owner, 1) }
     LaunchedEffect(Unit) { while (true) withFrameNanos { frame = it; t.tick(); seen = game.faceSeen(0); problem = game.tracker.error } }
     val s = t.stage
-    LaunchedEffect(s) { t.spoken(s)?.let { game.sound.voiceOn = game.flags[Flag.VOICE]; game.sound.say(it) } }
     val guest = s in listOf(Stage.GUEST, Stage.TRY, Stage.MISSED, Stage.SHUT, Stage.OPEN)
     val hideMe = s == Stage.LOCKED                                    // the owner's face must not give it away
     Box(Modifier.fillMaxSize()) {
@@ -97,14 +96,14 @@ private fun Shop(game: Game) {
 
         Column(Modifier.align(Alignment.TopCenter).safe().semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
             val away = s.ms > 0 && !seen
-            Sign(if (problem != null) "Camera trouble" else if (away) "Come back!" else s.say, size = if (s == Stage.SECRET || s == Stage.AGAIN || s == Stage.TRY || s == Stage.OPEN) 52.sp else 46.sp,
+            Sign(if (problem != null) "Camera trouble" else if (away) "Come back!" else if (s.pull && t.listening) "Get ready" else s.say, size = if (s == Stage.SECRET || s == Stage.AGAIN || s == Stage.TRY || s == Stage.OPEN) 52.sp else 46.sp,
                 color = if (s == Stage.OPEN) Paints.Rani else if (s.ms > 0) Paints.Marigold else Paints.Milk, maxWidth = 560.dp)
             val line = problem ?: when (s) {
                 Stage.UNSURE -> t.note
                 Stage.MISSED -> "${Taala.percent(t.best)}% alike, and it needs ${Taala.percent(FaceLock.OPENS)}%. ${t.note}"
                 Stage.SHUT -> "${s.hint}. Best of the last try: ${Taala.percent(t.best)}%"
-                Stage.OPEN -> "${Taala.percent(t.best)}% alike on try ${t.used}. The secret was: ${t.parts().joinToString(", ").lowercase()}"
-                else -> if (t.openMouth) "Close your mouth first" else s.hint.replace("%d", "${t.left}")
+                Stage.OPEN -> "${s.hint}. ${Taala.percent(t.best)}% alike on try ${t.used}. The secret was: ${t.parts().joinToString(", ").lowercase()}"
+                else -> if (t.openMouth) "Close your mouth first" else if (s.pull && t.listening) (if (s == Stage.TRY) "Look at the pink mask. Copy it on the drum" else if (s == Stage.AGAIN) "The same face again, on the drum" else "Pull your secret face on the drum") else s.hint.replace("%d", "${t.left}")
             }
             Panel(Modifier.padding(top = 2.dp).widthIn(max = 560.dp), band = null, pad = 6.dp) { Txt(line, bold = true, size = 16.sp, align = TextAlign.Center) }
         }

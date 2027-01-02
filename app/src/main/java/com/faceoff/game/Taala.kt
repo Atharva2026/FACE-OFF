@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.faceoff.Flag
 import com.faceoff.core.FaceLock
 import com.faceoff.core.FaceTake
 import com.faceoff.core.mouthShut
@@ -26,22 +27,24 @@ class Taala(private val game: Game) {
         AGAIN(4000, "Same face again!", "Hold it until the bar is full"),
         UNSURE(0, "It didn't lock", ""),
         LOCKED(0, "Locked!", "Hand the phone to your friend"),
-        GUEST(4000, "Friend, relax your face", "Mouth closed. Copy the pink mask in %d"),
+        GUEST(4000, "Friend, relax your face", "Mouth closed. The pink mask comes in %d"),
         TRY(8000, "Copy the pink mask!", "Hold it until the lock fills"),
         MISSED(0, "Not that one", ""),
         OPEN(0, "Khul gaya!", "The lock is open"),
-        SHUT(0, "Still locked", "The secret stays safe"),
+        SHUT(0, "Still locked", "The secret stays safe");
+        /** A face is asked for. It starts on the drum, once the words are over. */
+        val pull get() = this == SECRET || this == AGAIN || this == TRY
     }
 
     /** What the phone says at the start of a stage. */
     fun spoken(s: Stage): String? = when (s) {
         Stage.RELAX -> "Relax your face. Mouth closed."
-        Stage.SECRET -> "Now pull your secret face, and hold it."
-        Stage.REST -> "Relax."
-        Stage.AGAIN -> "Same face again. Hold it."
+        Stage.SECRET -> "When you hear the drum, pull your secret face and hold it."
+        Stage.REST -> "Good. Relax your face again."
+        Stage.AGAIN -> "When you hear the drum, pull the same face again and hold it."
         Stage.LOCKED -> "Locked! Give the phone to your friend."
-        Stage.GUEST -> "Friend, relax your face first."
-        Stage.TRY -> "Copy the pink mask, and hold it."
+        Stage.GUEST -> "Friend, relax your face first. Mouth closed."
+        Stage.TRY -> "Look at the pink mask. When you hear the drum, copy it and hold it."
         else -> null
     }
 
@@ -51,6 +54,8 @@ class Taala(private val game: Game) {
     var left by mutableIntStateOf(0); private set
     /** The lock waits for a closed mouth before it learns a resting face. */
     var openMouth by mutableStateOf(false); private set
+    /** The instruction is still being said, so the clock waits. */
+    var listening by mutableStateOf(false); private set
     var note by mutableStateOf(""); private set
     /** Tries the guest has used. */
     var used by mutableIntStateOf(0); private set
@@ -71,7 +76,7 @@ class Taala(private val game: Game) {
     @Volatile private var open = false
     private var last = 0L
 
-    private fun set(s: Stage) { stage = s; now = s; spent = 0; waited = 0; open = false; openMouth = false; left = ((s.ms + 999) / 1000).toInt(); hitAt = 0; progress = 0f; last = SystemClock.elapsedRealtime() }
+    private fun set(s: Stage) { stage = s; now = s; spent = 0; waited = 0; open = false; openMouth = false; left = ((s.ms + 999) / 1000).toInt(); hitAt = 0; progress = 0f; listening = false; last = SystemClock.elapsedRealtime(); spoken(s)?.let { game.sound.voiceOn = game.flags[Flag.VOICE]; game.sound.say(it) } }
 
     fun clear() {
         synchronized(guard) { take = FaceTake(); lock = null; shots = ArrayList() }
@@ -102,8 +107,10 @@ class Taala(private val game: Game) {
         val s = stage; if (s.ms == 0L) return
         val t = SystemClock.elapsedRealtime(); val dt = (t - last).coerceIn(0, 100); last = t
         if (!game.faceSeen(0)) return
+        listening = game.sound.talking; if (listening) return
         openMouth = open && (s == Stage.RELAX || s == Stage.GUEST) && waited < PATIENCE
         if (openMouth) { waited += dt; return }
+        if (spent == 0L && dt > 0 && s.pull) { game.sound.play(Fx.DHA); game.buzz(40, 180) }
         spent += dt; left = ((s.ms - spent + 999) / 1000).toInt().coerceAtLeast(1); progress = (spent.toFloat() / s.ms).coerceIn(0f, 1f)
         if (s == Stage.TRY) { best = maxOf(best, live); 
             // It is open from here. A moment longer shows how good the copy really gets.
@@ -130,7 +137,7 @@ class Taala(private val game: Game) {
         }
     }
 
-    private fun go(s: Stage) { set(s); val pull = s == Stage.SECRET || s == Stage.AGAIN || s == Stage.TRY; game.sound.play(if (pull) Fx.DHA else Fx.TIN); if (pull) game.buzz(40, 180) }
+    private fun go(s: Stage) { set(s); if (!s.pull) game.sound.play(Fx.TIN) }
     private fun unsure(why: String) { note = why; set(Stage.UNSURE); game.sound.play(Fx.TIN) }
 
     private fun open() {

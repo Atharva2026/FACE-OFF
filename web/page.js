@@ -1,13 +1,13 @@
-import { BadParcel, FlightRecorder, ROUNDS, readFlight, tidy } from './kite.js';
+import { BadParcel, FlightRecorder, ROUNDS, readFlight, readMs, tidy } from './kite.js';
 import { Eyes, MOVES, Reach, Smooth, mouthShut, trouble } from './face.js';
 import { Painter } from './draw.js';
 
 const $ = id => document.getElementById(id);
 const painter = new Painter($('sky')), eyes = new Eyes();
-const WARM = { relax: 3000, stretch: 3500 }, PATIENCE = 6000;
+const WARM = { relax: 4500, stretch: 5500 }, PATIENCE = 6000;
 
 /** stage: desk, loading, relax, stretch, fly, send, over */
-const s = { stage: 'desk', rival: null, alone: true, fight: null, rec: null, packed: null, marks: [], news: '', finger: false, move: 'brows', level: 0, points: null, aspect: 1, spent: 0, waited: 0, open: false, faint: false, oops: '', me: '', warm: false };
+const s = { stage: 'desk', rival: null, alone: true, fight: null, rec: null, packed: null, marks: [], news: '', hold: 0, finger: false, move: 'brows', level: 0, points: null, aspect: 1, spent: 0, waited: 0, open: false, faint: false, oops: '', me: '', warm: false };
 try { s.me = tidy(localStorage.getItem('name') ?? ''); } catch { /* no storage here: the name is just typed again */ }
 let reach, smooth;
 
@@ -38,7 +38,7 @@ function warmUp() { reach = new Reach(MOVES[s.move].signals); smooth = new Smoot
 function stage(name) { s.stage = name; s.spent = 0; s.waited = 0; s.open = false; sound.tap(); show(); }
 
 function fly() {
-  s.marks = []; s.news = ''; s.packed = null; s.level = 0;
+  s.marks = []; s.news = ''; s.hold = 0; s.packed = null; s.level = 0;
   if (s.alone) { s.rec = new FlightRecorder(); s.fight = s.rec.fight; } else { s.rec = null; s.fight = s.rival.fight(); }
   stage('fly');
 }
@@ -46,7 +46,7 @@ function fly() {
 function onFace(x, t) {
   s.points = eyes.points; s.aspect = eyes.aspect;
   if (s.stage === 'relax') { s.open = !mouthShut(x); if (!s.open || s.waited >= PATIENCE) reach.relax(x); }
-  else if (s.stage === 'stretch') { if (s.spent > 500) reach.stretch(x); }
+  else if (s.stage === 'stretch') { if (s.spent > 1000) reach.stretch(x); }
   else if (s.stage === 'fly' && !s.finger) s.level = smooth.filter(t, reach.value(x));
 }
 
@@ -61,12 +61,15 @@ function tick(dt) {
 }
 
 function flying(dt) {
+  // What happened stays up until it has been read.
+  if (s.hold > 0 && s.fight.phase === 'AFTER' && s.fight.spent >= s.fight.length - 100) { s.hold -= dt; return; }
   const e = s.rec ? s.rec.step(dt, s.level) : s.fight.step(dt, s.level); if (!e) return;
   const name = friend();
   if (e.is === 'cross') sound.tap();
   if (e.is === 'shock') { s.marks.push(false); sound.zap(); navigator.vibrate?.(160); s.news = !s.alone && e.lanes.length === 2 ? 'Both kites hit the wire' : e.lanes[0] === 0 ? 'You touched the wire' : `${name} touched the wire`; }
   if (e.is === 'cut') { s.marks.push(true); s.alone ? sound.bell() : sound.snap(); s.news = s.alone ? 'Safe, just under the wire' : e.winner === 0 ? 'You were higher' : `${name} was higher`; }
   if (e.is === 'level') { s.marks.push(true); sound.bell(); s.news = s.alone ? 'Safe, but very low. Easy to beat' : 'Same height. Nobody is cut'; }
+  if (e.is === 'shock' || e.is === 'cut' || e.is === 'level') s.hold = Math.max(0, readMs(`Bo kaata! ${s.news}`) - s.fight.length);
   if (e.is === 'over') { sound.horn(); if (s.alone) { eyes.stop(); s.points = null; s.warm = false; tie(); s.stage = 'send'; } else s.stage = 'over'; show(); }
 }
 function tie() { s.packed = s.rec.finish([...(s.rival?.names ?? []), s.me]); }
@@ -80,10 +83,10 @@ function words() {
   switch (s.stage) {
     case 'desk': return s.rival ? [s.rival.names.length ? `${friend()}’s kite is up` : 'A kite is up', ''] : ['Kati Patang', ''];
     case 'loading': return ['One moment', 'Opening the camera and the face reader'];
-    case 'relax': return ['Relax your face', s.open && s.waited < PATIENCE ? 'Close your mouth first' : `Mouth closed. Your turn in ${left}`];
-    case 'stretch': return ['All the way up!', `${MOVES[s.move].say} and hold it. ${left}`];
+    case 'relax': return ['Relax your face', s.open && s.waited < PATIENCE ? 'Close your mouth first' : `Mouth closed, face still. ${left}`];
+    case 'stretch': return [`${MOVES[s.move].say}!`, `As far as you can, and hold it. ${left}`];
     case 'fly': if (f.phase === 'PECH') return [`Hold it! ${count}`, '']; if (f.phase === 'AFTER') return [f.shocked[0] ? 'Burnt!' : s.alone ? 'Safe!' : f.winner === null ? 'Nobody is cut' : 'Bo kaata!', s.news];
-      return ['Get under the wire', f.round === 1 ? `Practise now. The wire is live in ${count}` : `Crossing ${f.round} of ${ROUNDS}. Live in ${count}`];
+      return ['Get under the wire', f.round === 1 ? `Practise now. It counts in ${count}` : `Crossing ${f.round} of ${ROUNDS}. It counts in ${count}`];
     case 'send': return ['Your kite is packed', s.rec.safe === ROUNDS ? 'You missed the wire all five times' : `You missed the wire ${s.rec.safe} of ${ROUNDS} times`];
     case 'over': { const [a, b] = f.score; return [f.leader === null ? 'Barabar!' : 'Bo kaata!', f.leader === null ? `A draw, ${a} all` : f.leader === 0 ? `You cut ${friend()}, ${a} to ${b}` : `${friend()} cut you, ${b} to ${a}`]; }
   }
@@ -103,7 +106,7 @@ function show() {
   $('desk').hidden = !at('desk'); $('send').hidden = !at('send'); $('over').hidden = !at('over'); $('stop').hidden = !(at('fly') || at('loading') || s.stage in WARM);
   if (at('desk')) {
     say('oops', s.oops || (s.faint ? 'We hardly saw that move. Go bigger, or try the other one.' : ''));
-    say('about', s.rival ? 'It flies exactly as it was flown. Be higher than it at each crossing, and never touch the wire.' : 'Fly five crossings with your face. Then send the flight, and a friend fights your kite.');
+    say('about', s.rival ? 'Be higher than this kite at each crossing, but never touch the wire. Move a little to fly low, a lot to fly high.' : 'Fly five crossings just under the wire, without touching it. Move a little to fly low, a lot to fly high. Then send your flight, and a friend fights it.');
     say('before', others.length ? `Flown before by ${others.join(', ')}` : '');
     $('face').textContent = s.rival ? 'Fight with my face' : 'Fly with my face';
     $('app').hidden = !(s.rival && /Android/i.test(navigator.userAgent)); if (s.rival) $('app').href = `faceoff:${location.hash.slice(1)}`;
