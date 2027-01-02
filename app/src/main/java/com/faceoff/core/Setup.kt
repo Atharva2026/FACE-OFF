@@ -14,7 +14,7 @@ data class Setup(val name: String, val controls: Controls, val places: Map<Strin
 
     fun code(): String {
         val p = Packer(); val moves = MOVES.filter { it in controls.moves }; val used = markers(controls)
-        p.text(name, NAME); p.u8(FIRMS.indexOf(controls.firm)); p.u8(if (controls.sticks) 1 else if (controls.phone) 2 else 0)
+        p.text(name, NAME); p.u8(FIRMS.indexOf(controls.firm)); p.u8(if (controls.sticks) 1 else if (controls.phone) 2 else if (controls.hands) 3 else 0)
         p.u8(moves.size); for (m in moves) { p.u8(MOVES.indexOf(m)); p.u8(ACTS.indexOf(controls.map.getValue(m))) }
         val there = PLACES.filter { it.substringBeforeLast('.') in used && it in places }
         p.u16(there.sumOf { 1 shl PLACES.indexOf(it) })
@@ -39,6 +39,7 @@ data class Setup(val name: String, val controls: Controls, val places: Map<Strin
         private val SIDES = listOf(Side.LEFT, Side.RIGHT)
         /** Every marker on a screen that is upright, and on one that lies on its side. */
         val PLACES = listOf("marker", "stick.LEFT", "stick.RIGHT", "button.ONE", "button.TWO", "button.THREE").flatMap { listOf("$it.tall", "$it.wide") }
+        // Hands mode sends swipes and taps to the middle of the screen; it uses no markers.
 
         /** Which markers float over the game with these controls. */
         private fun markers(c: Controls): Set<String> = buildSet {
@@ -51,10 +52,10 @@ data class Setup(val name: String, val controls: Controls, val places: Map<Strin
         fun read(text: String): Setup {
             val u = Unpacker(Parcel.open(Parcel.Kind.SETUP, text))
             fun <T> one(of: List<T>): T { val i = u.u8(); u.need(i < of.size); return of[i] }
-            val name = u.text(NAME); val firm = one(FIRMS); val kind = one(listOf(0, 1, 2))
+            val name = u.text(NAME); val firm = one(FIRMS); val kind = one(listOf(0, 1, 2, 3))
             val map = LinkedHashMap<BodyMove, Act>()
             repeat(u.u8()) { val m = one(MOVES); val a = one(ACTS); u.need(m !in map && a != Act.NONE); map[m] = a }
-            val c = Controls(map, firm, sticks = kind == 1, phone = kind == 2)
+            val c = Controls(map, firm, sticks = kind == 1, phone = kind == 2, hands = kind == 3)
             u.need(map.values.all { it in c.acts })
             val mask = u.u16(); val used = markers(c); u.need(mask shr PLACES.size == 0)
             val places = PLACES.filterIndexed { i, _ -> mask shr i and 1 == 1 }.associateWith { k -> u.need(k.substringBeforeLast('.') in used); Spot(u.u16() / 65535f, u.u16() / 65535f) }

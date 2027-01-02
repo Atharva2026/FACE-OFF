@@ -18,7 +18,7 @@ class SetupTest {
 
     @Test fun theOtherPhoneGetsTheSameSetup() {
         same(militia, Setup.read(militia.code()))
-        for (c in listOf(Controls.SWIPES, Controls.ONE_TAP, Controls.phone(true), Controls.SWIPES.steer(true), Controls.phone(false).set(BodyMove.SHOUT, Act.RECENTS))) same(Setup("x", c), Setup.read(Setup("x", c).code()))
+        for (c in listOf(Controls.SWIPES, Controls.HANDS, Controls.ONE_TAP, Controls.phone(true), Controls.SWIPES.steer(true), Controls.phone(false).set(BodyMove.SHOUT, Act.RECENTS))) same(Setup("x", c), Setup.read(Setup("x", c).code()))
     }
 
     @Test fun aTaughtMovementTravelsWithIt() {
@@ -54,7 +54,7 @@ class SetupTest {
         fun made(firm: Int = 1, kind: Int = 0, move: Int = 0, act: Int = 1, mask: Int = 0, size: Int = 0) = Parcel.pack(Parcel.Kind.SETUP, Packer().apply { text("x", 36); u8(firm); u8(kind); u8(1); u8(move); u8(act); u16(mask); u8(size); u8(0); u8(0) }.bytes())
         Setup.read(made())
         val home = Setup.ACTS.indexOf(Act.HOME); val one = Setup.ACTS.indexOf(Act.ONE)
-        for (t in listOf(made(firm = 9), made(kind = 3), made(move = 99), made(act = 99), made(act = 0), made(act = home), made(act = one), made(kind = 1), made(mask = 0xF000), made(mask = 1), made(size = 7)))
+        for (t in listOf(made(firm = 9), made(kind = 4), made(move = 99), made(act = 99), made(act = 0), made(act = home), made(act = one), made(kind = 1), made(mask = 0xF000), made(mask = 1), made(size = 7)))
             assertEquals(BadParcel.Why.DAMAGED, why { Setup.read(t) })
     }
     @Test fun aMoveMayOnlyBeThereOnce() {

@@ -134,6 +134,8 @@ private fun Lesson(game: Game) {
                 step == Step.WAIT -> {
                     PlateButton(if (game.flags[Flag.LEARN]) "Teach it" else "Start", enabled = ready, size = 28.sp, modifier = Modifier.height(70.dp)) { teach.begin(game.people) }
                     if (ready && game.flags[Flag.LEARN] && game.gestures.has(game.people)) PlateButton("Use last movements", color = Paints.Cobalt, size = 19.sp) { teach.reuse(game.people) }
+                    // A judge or a friend can try a race at once, without waiting for the lesson. Eyebrows always work.
+                    if (ready && game.flags[Flag.LEARN] && game.after != Screen.TALK && !game.gestures.has(game.people)) PlateButton("Use eyebrows", color = Paints.Cobalt, size = 19.sp) { game.race(false) }
                 }
                 step == Step.DONE -> {
                     val redo = game.people.filter { it in teach.failed }

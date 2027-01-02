@@ -47,12 +47,17 @@ val LocalArt = staticCompositionLocalOf<Art> { error("no art") }
 private fun baloo(w: Int) = Font(R.font.baloo2, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
 val Baloo = FontFamily(baloo(500), baloo(700), baloo(800))
 
+/** Clean display face used by the new home and controller shell. */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun space(w: Int) = Font(R.font.spacegrotesk, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+val Space = FontFamily(space(400), space(500), space(600), space(700))
+
 /** Respects the phone's "remove animations" setting. */
 val motionOn: Boolean get() = ValueAnimator.areAnimatorsEnabled()
 
 @Composable
-fun Txt(text: String, modifier: Modifier = Modifier, size: TextUnit = 17.sp, color: Color = Paints.Ink, bold: Boolean = false, align: TextAlign = TextAlign.Start, lines: Int = Int.MAX_VALUE) {
-    BasicText(text, modifier, TextStyle(color = color, fontSize = size, fontFamily = Baloo, fontWeight = if (bold) FontWeight(800) else FontWeight(500),
+fun Txt(text: String, modifier: Modifier = Modifier, size: TextUnit = 17.sp, color: Color = Paints.Ink, bold: Boolean = false, align: TextAlign = TextAlign.Start, lines: Int = Int.MAX_VALUE, face: FontFamily = Baloo) {
+    BasicText(text, modifier, TextStyle(color = color, fontSize = size, fontFamily = face, fontWeight = if (bold) (if (face == Space) FontWeight(700) else FontWeight(800)) else FontWeight(500),
         textAlign = align, lineHeight = size * 1.24f), maxLines = lines)
 }
 

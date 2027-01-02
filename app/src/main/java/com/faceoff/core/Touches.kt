@@ -42,8 +42,8 @@ private fun free(x: Float, y: Float, dx: Float, dy: Float, w: Float, h: Float, b
     return listOf(l - 1 to y, r + 1 to y, x to t - 1, x to b + 1).filter(::ok).minByOrNull { (px, py) -> (px - x) * (px - x) + (py - y) * (py - y) } ?: (x to y)
 }
 
-/** Which move does what. With [sticks] the hands hold two joysticks, and the moves press buttons. With [phone] they scroll and go Back or Home. */
-data class Controls(val map: Map<BodyMove, Act>, val firm: Firm = Firm.NORMAL, val sticks: Boolean = false, val phone: Boolean = false) {
+/** Which move does what. With [sticks] the hands hold two joysticks, and the moves press buttons. With [phone] they scroll and go Back or Home. With [hands] hand swipes move the character and a pinch taps. */
+data class Controls(val map: Map<BodyMove, Act>, val firm: Firm = Firm.NORMAL, val sticks: Boolean = false, val phone: Boolean = false, val hands: Boolean = false) {
     /** What a move can be set to. */
     val acts: List<Act> get() = Act.entries.filter { it == Act.NONE || (it.button > 0) == sticks && (phone || !it.phone) }
     /** How long after one move the next one counts. A game needs speed. Going Back twice by mistake is worse than waiting. */
@@ -56,13 +56,15 @@ data class Controls(val map: Map<BodyMove, Act>, val firm: Firm = Firm.NORMAL, v
     /** Steer with the head, or with the whole upper body. */
     fun steer(body: Boolean): Controls = copy(map = map.mapKeys { (m, _) -> if (body) HEAD_TO_BODY[m] ?: m else HEAD_TO_BODY.entries.firstOrNull { it.value == m }?.key ?: m })
 
-    fun encode() = firm.name + ";" + map.entries.joinToString(",") { "${it.key}=${it.value}" } + if (sticks) ";STICKS" else if (phone) ";PHONE" else ""
+    fun encode() = firm.name + ";" + map.entries.joinToString(",") { "${it.key}=${it.value}" } + when { sticks -> ";STICKS"; phone -> ";PHONE"; hands -> ";HANDS"; else -> "" }
 
     companion object {
         private val HEAD_TO_BODY = mapOf(BodyMove.TILT_LEFT to BodyMove.LEAN_LEFT, BodyMove.TILT_RIGHT to BodyMove.LEAN_RIGHT)
         val SWIPES = Controls(mapOf(BodyMove.TILT_LEFT to Act.LEFT, BodyMove.TILT_RIGHT to Act.RIGHT, BodyMove.BROWS to Act.UP, BodyMove.MOUTH to Act.DOWN))
         val ONE_TAP = Controls(mapOf(BodyMove.BROWS to Act.TAP))
         val STICKS = Controls(mapOf(BodyMove.MOUTH to Act.ONE, BodyMove.BROWS to Act.TWO), sticks = true)
+        /** Hands only: swipes in four directions and a pinch for tap. The face model is not loaded, so it is light and quick. */
+        val HANDS = Controls(emptyMap(), hands = true)
 
         /** [ownMove]: the player taught a movement that none of the others set off. No taps at first, and nothing on the mouth: people laugh at what they read. */
         fun phone(ownMove: Boolean) = Controls(mapOf(BodyMove.TILT_LEFT to Act.SCROLL_UP, BodyMove.TILT_RIGHT to Act.SCROLL_DOWN, BodyMove.BROWS to Act.BACK,
@@ -71,7 +73,8 @@ data class Controls(val map: Map<BodyMove, Act>, val firm: Firm = Firm.NORMAL, v
         /** Anything it can't read becomes [SWIPES]. */
         fun decode(s: String?): Controls = runCatching {
             val parts = s!!.split(';'); val (firm, moves) = parts
-            Controls(moves.split(',').filter { it.isNotEmpty() }.associate { val (m, a) = it.split('='); BodyMove.valueOf(m) to Act.valueOf(a) }, Firm.valueOf(firm), parts.getOrNull(2) == "STICKS", parts.getOrNull(2) == "PHONE")
+            val kind = parts.getOrNull(2)
+            Controls(moves.split(',').filter { it.isNotEmpty() }.associate { val (m, a) = it.split('='); BodyMove.valueOf(m) to Act.valueOf(a) }, Firm.valueOf(firm), kind == "STICKS", kind == "PHONE", kind == "HANDS")
         }.getOrDefault(SWIPES)
     }
 }

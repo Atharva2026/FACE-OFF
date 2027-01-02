@@ -35,6 +35,9 @@ class KhidkiService : LifecycleService() {
     private val mic = ShoutMic()
     private var hears = false
     private var openedAt = 0L
+    private var lastTick = 0L
+    private var graceUntil = 0L
+    private var retried = false
     private var begun = false
 
     private val screenOff = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { if (isOpen) close() } }
@@ -72,25 +75,53 @@ class KhidkiService : LifecycleService() {
 
     private fun open() {
         game.khidki.open(); openedAt = SystemClock.elapsedRealtime()
-        game.tracker.start(this, 1, game.khidki.controls.sticks)
+        lastTick = 0L; graceUntil = 0L; retried = false
+        game.tracker.start(this, 1, hands = game.khidki.needsHands, face = game.khidki.needsFace)
         if (hears) mic.start { at -> game.khidki.shout(at) }
         TapService.instance?.run { playing(true); redraw() }
         main.removeCallbacks(watch); main.postDelayed(watch, 500)
     }
 
-    private fun close(trouble: Boolean = false) {
+    private fun close(trouble: Boolean = false, why: String = "Camera is busy") {
         main.removeCallbacks(watch); mic.stop()
-        game.tracker.stop(); game.khidki.close(trouble)
+        game.tracker.stop(); game.khidki.close(trouble, why)
         TapService.instance?.run { playing(false); redraw() }
     }
 
-    /** Another app may take the camera. Then the shutters close, so that an open window always means it is watching. */
+    /**
+     * Another app may take the camera. The tracker tries to get it back by itself, so the window only closes when
+     * pictures stay away for several seconds, or the camera can't be used at all. Where possible it says why.
+     */
     private val watch: Runnable = object : Runnable {
         override fun run() {
             if (!isOpen) return
             val now = SystemClock.elapsedRealtime()
-            if (game.tracker.error != null || now - maxOf(game.khidki.lastFrameAt, openedAt + 3000) > 2000) { game.diary.note(TAG, "no camera: ${game.tracker.error ?: "no pictures"}"); close(trouble = true) }
-            else main.postDelayed(this, 500)
+            // A long gap between ticks means the phone froze FaceOff while the game was in front. Do not count that
+            // as the camera being silent; give it a fresh start and bind it again in case it was taken while asleep.
+            if (lastTick != 0L && now - lastTick > 1500L) {
+                graceUntil = now + OPEN_GRACE_MS
+                retried = false
+                game.diary.note(TAG, "woke after ${now - lastTick} ms; camera again")
+                game.tracker.rebind()
+            }
+            lastTick = now
+            val dead = !game.tracker.running && game.tracker.error != null
+            val quietSince = maxOf(game.khidki.lastFrameAt, openedAt + OPEN_GRACE_MS, graceUntil)
+            val silent = now - quietSince > STALE_MS
+            if (silent && !dead && !retried && game.tracker.error == null) {
+                // Once before giving up, take the camera down and bind it again: some phones lose it quietly.
+                retried = true
+                graceUntil = now + STALE_MS
+                game.diary.note(TAG, "no pictures for ${now - quietSince} ms; binding camera again")
+                game.tracker.rebind()
+                main.postDelayed(this, 500)
+                return
+            }
+            if (dead || silent) {
+                val why = game.tracker.error ?: "Camera is busy"
+                game.diary.note(TAG, "window closed: $why")
+                close(trouble = true, why = why)
+            } else main.postDelayed(this, 500)
         }
     }
 
@@ -110,13 +141,17 @@ class KhidkiService : LifecycleService() {
         nm.createNotificationChannel(NotificationChannel("real", "Khidki", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 1, Intent(this, KhidkiService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "real").setSmallIcon(R.drawable.ic_brow).setOngoing(true)
-            .setContentTitle("FaceOff is following your face").setContentText("The camera is on while the window is open. No video is saved.")
+            .setContentTitle("FaceOff is following your face and hands").setContentText("The camera is on while the window is open. No video is saved.")
             .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
     }
 
     companion object {
         private const val TAG = "Khidki"
         private const val STOP = "stop"
+        /** Time for the camera and model to start before missing pictures count as trouble. */
+        const val OPEN_GRACE_MS = 5000L
+        /** Pictures can be missing this long while the tracker retries the camera. */
+        const val STALE_MS = 4000L
         var running by mutableStateOf(false); private set
         var instance: KhidkiService? = null; private set
         fun start(c: Context) { c.startForegroundService(Intent(c, KhidkiService::class.java)) }
