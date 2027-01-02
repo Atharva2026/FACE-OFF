@@ -1,12 +1,5 @@
 package com.faceoff.ui
 
-import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,16 +8,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.faceoff.Flag
 import com.faceoff.core.scoreOf
-import com.faceoff.extras.RealGameService
-import com.faceoff.extras.TapService
 import com.faceoff.game.Game
 import com.faceoff.game.Screen
 import com.faceoff.replay.Field
@@ -66,7 +55,6 @@ fun GarageScreen(game: Game) {
                     Panel(Modifier.fillMaxWidth(), band = Paints.Rani, pad = 14.dp) { Numbers(report) }
                     Panel(Modifier.fillMaxWidth(), band = Paints.Cobalt, pad = 14.dp) { Saved(game, races) { game.store.clear(); version++ } }
                     Panel(Modifier.fillMaxWidth(), band = Paints.Parrot, pad = 14.dp) { Model(game) }
-                    if (game.flags[Flag.REAL_GAME]) Panel(Modifier.fillMaxWidth(), band = Paints.Marigold, pad = 14.dp) { RealGame(game) }
                 }
             }
         }
@@ -120,28 +108,4 @@ private fun Model(game: Game) {
         line?.let { Txt(it, bold = true, size = 15.sp) }
     }
     if (n.state == Narrator.State.MISSING || n.state == Narrator.State.FAILED) TextButton("Look again") { n.load() }
-}
-
-@Composable
-private fun RealGame(game: Game) {
-    val context = LocalContext.current
-    val saved = remember { game.gestures.load(0) }
-    Txt("Real-game mode", size = 21.sp, bold = true)
-    Txt("For people who can't tap. Your movement taps the spot you choose in another app. Use it with simple offline games only.", size = 15.sp)
-    fun camera() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (camera()) startReal(context, game) }
-    when {
-        saved == null -> Txt("Teach a movement in a race first.", Modifier.padding(top = 6.dp), bold = true)
-        !TapService.connected -> {
-            Txt("Step 1: switch on FaceOff under Accessibility. If Android says it's restricted, open FaceOff's app info, tap the three dots, then Allow restricted settings.", Modifier.padding(vertical = 6.dp), size = 15.sp)
-            PlateButton("Open Accessibility", color = Paints.Cobalt, size = 18.sp) { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        }
-        RealGameService.running -> { Txt("Running with: ${game.players[0].movement}. Drag the round marker, then open your game.", Modifier.padding(vertical = 6.dp), bold = true); PlateButton("Stop", color = Paints.Vermilion, size = 18.sp) { RealGameService.stop(context) } }
-        else -> { Txt("Ready with: ${saved.first}", Modifier.padding(vertical = 6.dp), bold = true); PlateButton("Start", size = 18.sp) {
-            if (camera()) startReal(context, game) else ask.launch(if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.CAMERA, Manifest.permission.POST_NOTIFICATIONS) else arrayOf(Manifest.permission.CAMERA)) } }
-    }
-}
-
-private fun startReal(context: Context, game: Game) {
-    if (game.recall()) RealGameService.start(context)
 }

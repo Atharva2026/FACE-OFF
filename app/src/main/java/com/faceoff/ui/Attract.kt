@@ -66,7 +66,7 @@ fun AttractScreen(game: Game) {
                 sign("Face", cx - both / 2, base - (1 - drop) * size.height * 0.5f, s, Paints.Rani, Paints.Cobalt, Align.LEFT, depth = s * 0.12f)
                 sign("Off", cx - both / 2 + face, base - (1 - drop) * size.height * 0.7f, s, Paints.Peacock, Paints.Cobalt, Align.LEFT, depth = s * 0.12f)
                 // What every Indian wall says, and what every Indian wall is covered with anyway
-                note("Yahan poster lagana mana hai", size.width - 58.dp.toPx(), size.height - 42.dp.toPx(), 19.dp.toPx(), lerp(Paints.Marigold, Paints.Ink, 0.62f), Align.RIGHT)
+                if (!game.flags[Flag.REAL_GAME]) note("Yahan poster lagana mana hai", size.width - 58.dp.toPx(), size.height - 42.dp.toPx(), 19.dp.toPx(), lerp(Paints.Marigold, Paints.Ink, 0.62f), Align.RIGHT)
             }
             truckBand(0f, 15.dp.toPx(), flip = true); truckBand(size.height - 15.dp.toPx(), 15.dp.toPx())
             nimbuMirchi(Offset(size.width - 92.dp.toPx(), 13.dp.toPx()), 0.8.dp.toPx(), swing.value)
@@ -85,11 +85,12 @@ fun AttractScreen(game: Game) {
                 translate(size.width / 2, size.height * 0.46f) { scaleBy(size.height / 118f) { padlock(level, 0f, ((level - 0.84f) / 0.06f).coerceIn(0f, 1f)) } }
             }
         }
-        Row(Modifier.align(Alignment.BottomStart).safe().padding(start = 18.dp), Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.align(Alignment.BottomStart).safe().padding(start = 18.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             if (game.flags[Flag.AWAAZ]) PlateButton("Awaaz", color = Paints.Peacock, size = 17.sp, slim = true) { game.talk() }
             PlateButton("Garage", color = Paints.Cobalt, size = 17.sp, slim = true) { game.go(Screen.GARAGE) }
+            AirplaneChip(Modifier.widthIn(max = 196.dp))
         }
-        AirplaneChip(Modifier.align(Alignment.BottomCenter).safe())
+        if (game.flags[Flag.REAL_GAME]) KhidkiSign(Modifier.align(Alignment.BottomEnd).safe().padding(end = 14.dp)) { game.window() }
         if (racing) Box(Modifier.fillMaxSize().drawBehind { drawRect(Paints.Ink.copy(alpha = 0.72f)) }.clickable(remember { MutableInteractionSource() }, null) { racing = false }, Alignment.Center) {
             Panel(Modifier.clickable(remember { MutableInteractionSource() }, null) { }, pad = 20.dp) {
                 Sign("Who is racing?", size = 36.sp, color = Paints.Rani)

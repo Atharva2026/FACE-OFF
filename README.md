@@ -76,9 +76,28 @@ Two people have played both by face. They found Patang fun and clear. They didn'
 
 It is a button at the bottom of the start screen.
 
+## Khidki: play other games with your face
+
+Khidki means window. It floats over another game and turns your moves into swipes and taps. Open shutters mean the camera is on. Tap the window to shut it, which turns the camera off.
+
+| Move | Swipe games | One-tap games |
+|---|---|---|
+| Tilt your head left or right | Swipe left or right | |
+| Raise your eyebrows | Swipe up | Tap |
+| Open your mouth wide | Swipe down | |
+| Shout | Nothing until you choose | Nothing until you choose |
+
+Tap the window at the bottom right of the start screen, practise the moves, then tap **Open the window**. The first time, Android asks you to switch on FaceOff under Accessibility. If it says the setting is restricted, open FaceOff's app info, tap the three dots, then **Allow restricted settings**. On vivo and iQOO phones, also allow high background power use for FaceOff in the battery settings.
+
+It suits swipe and one-tap games played offline. Joystick games won't work, because Android cancels the player's own finger whenever an app sends a swipe. Online games may not allow automatic input.
+
+Google's Project Gameface already moves a pointer on Android with the face, so don't call this a first.
+
+It has passed its automatic tests but has not been tried in a real game yet.
+
 ## Testing with people
 
-Hasna Mana Hai, Patang and Taala write their scores and timings to a text file on the phone. It holds no pictures, sound or names:
+Khidki, Hasna Mana Hai, Patang and Taala write their scores and timings to a text file on the phone. It holds no pictures, sound or names:
 
 ```
 adb shell cat /sdcard/Android/data/com.faceoff/files/play.txt
@@ -100,8 +119,6 @@ The one it was tested with is `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm` (
 
 **Hear an excuse** in the Garage makes one on the spot and shows how long it took. Use it before a demo to check that the model is ready.
 
-**Real-game mode.** This lets a taught movement tap a spot in another app, for people who can't tap. Start it from the Garage and switch on FaceOff under Accessibility. If Android says the setting is restricted, open FaceOff's app info, tap the three dots, then **Allow restricted settings**.
-
 **Phone swarm.** Turn on this phone's hotspot first. Other phones join the hotspot, scan the code and tap together.
 
 ## Permissions
@@ -109,9 +126,10 @@ The one it was tested with is `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm` (
 | Permission | Why |
 |---|---|
 | Camera | Reads face movement. Frames are measured, then thrown away |
-| Microphone | Measures how loud the room is. Nothing is recorded |
+| Microphone | Measures how loud the room or a shout is. Nothing is recorded |
 | Internet | Only for the phone swarm, which serves a page over the phone's own hotspot |
-| Notifications, camera service | Keeps real-game mode running while another app is open |
+| Notifications, camera and microphone service | Keeps Khidki running while another game is open |
+| Accessibility (you switch it on yourself) | Lets Khidki swipe and tap in another game. It reads nothing from the screen |
 
 MediaPipe's usage-reporting services are removed in the manifest.
 
@@ -126,7 +144,7 @@ The libraries also add a few background-work permissions of their own (network s
 | `game/` | Screen flow and the live race |
 | `replay/` | Saved races and test numbers |
 | `voice/` | Commentary, sound effects and the language model |
-| `extras/` | Reel, phone swarm and real-game mode |
+| `extras/` | Reel, phone swarm and Khidki's floating window |
 | `ui/` | Every screen, drawn in code |
 
 `FaceOffCore.kt` is the original file with a package line added. `FaceOffLab.kt` also has a few values made public so the app can save a taught movement.

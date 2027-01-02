@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <queries>
@@ -44,12 +45,12 @@
         <service
             android:name=".extras.TapService"
             android:exported="true"
-            android:label="FaceOff real-game mode"
+            android:label="FaceOff Khidki"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/tap_service" />
         </service>
-        <service android:name=".extras.RealGameService" android:exported="false" android:foregroundServiceType="camera" />
+        <service android:name=".extras.KhidkiService" android:exported="false" android:foregroundServiceType="camera|microphone" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

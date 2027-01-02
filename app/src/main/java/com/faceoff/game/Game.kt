@@ -31,7 +31,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { ATTRACT, TEACH, RACE, REWIND, TUNE, RESULTS, ROAR, GARAGE, TALK, LOCK, HASNA, PATANG }
+enum class Screen { ATTRACT, TEACH, RACE, REWIND, TUNE, RESULTS, ROAR, GARAGE, TALK, LOCK, HASNA, PATANG, KHIDKI }
 enum class Mode { FACES, SOLO, TOUCH }
 val VEHICLES = listOf("Rickshaw", "Scooter")
 
@@ -86,6 +86,7 @@ class Game(private val context: Context) {
     val taala = Taala(this)
     val hasna = Hasna(this)
     val patang = Patang(this)
+    val khidki = Khidki(this, context)
 
     /** Where the lesson leads: a race, or Awaaz. */
     var after by mutableStateOf(Screen.RACE); private set
@@ -109,6 +110,7 @@ class Game(private val context: Context) {
         if (screen == Screen.LOCK) taala.clear()
         if (screen == Screen.HASNA) hasna.clear()
         if (screen == Screen.PATANG) patang.clear()
+        if (screen == Screen.KHIDKI) khidki.close()
         if (screen == Screen.RACE && to != Screen.RACE) { session?.pause(now()); session = null }
         if (to == Screen.ATTRACT || to == Screen.RESULTS || to == Screen.GARAGE || to == Screen.ROAR) tracker.stop()   // keeps the phone cool
         sound.hush(); sound.play(Fx.SHUTTER, 0.7f)
@@ -146,6 +148,9 @@ class Game(private val context: Context) {
     fun noLaughing() { seat(Mode.FACES); hasna.open(); go(Screen.HASNA) }
     fun kites() { seat(Mode.FACES); patang.clear(); go(Screen.PATANG) }
 
+    /** The window that plays other games. It can use the movement taught in the race too. */
+    fun window() { alone(); recall(); go(Screen.KHIDKI) }
+
     /** The presenter's hidden corner: whatever happens, move on. */
     fun skip() {
         when (screen) {
@@ -158,7 +163,7 @@ class Game(private val context: Context) {
             Screen.LOCK -> if (!taala.skip()) go(Screen.ATTRACT)
             Screen.HASNA -> if (!hasna.skip()) go(Screen.ATTRACT)
             Screen.PATANG -> if (!patang.skip()) go(Screen.ATTRACT)
-            Screen.ROAR, Screen.GARAGE, Screen.TALK -> go(Screen.ATTRACT)
+            Screen.ROAR, Screen.GARAGE, Screen.TALK, Screen.KHIDKI -> go(Screen.ATTRACT)
         }
     }
 
@@ -166,6 +171,7 @@ class Game(private val context: Context) {
 
     fun onFaces(frame: FaceFrame) {
         val race = session
+        if (screen == Screen.KHIDKI) { khidki.frame(frame, frame.seats.getOrNull(0)?.let { players[0].read(frame.captureMs, it.shapes) } ?: 0f); return }
         for ((lane, face) in frame.seats.withIndex()) {
             val p = players.getOrNull(lane) ?: continue
             if (face == null || p.kind != InputKind.FACE) continue
@@ -315,7 +321,7 @@ class Game(private val context: Context) {
         val v = tuneView ?: return
         if (accept) {
             players[v.lane].settings = v.pick.settings
-            // Kept for Awaaz and real-game mode, as long as this race used the movement that is saved.
+            // Kept for Awaaz and Khidki, as long as this race used the movement that is saved.
             if (players[v.lane].kind == InputKind.FACE && rounds.last().log.lanes[v.lane].input == gestures.load(v.lane)?.first) runCatching { gestures.tune(v.lane, v.pick.settings) }
         }
         decided += v.lane

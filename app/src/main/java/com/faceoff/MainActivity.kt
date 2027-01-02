@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.faceoff.extras.RealGameService
+import com.faceoff.extras.KhidkiService
 import com.faceoff.game.Game
 import com.faceoff.game.Screen
 import com.faceoff.ui.*
@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (RealGameService.running) RealGameService.stop(this)      // the camera goes back to FaceOff
+        if (KhidkiService.running) KhidkiService.stop(this)      // the camera goes back to FaceOff
         game.background(false)
     }
 
@@ -94,6 +94,7 @@ private fun Root(game: Game) {
             Screen.LOCK -> TaalaScreen(game)
             Screen.HASNA -> HasnaScreen(game)
             Screen.PATANG -> PatangScreen(game)
+            Screen.KHIDKI -> KhidkiScreen(game)
         }
         Canvas(Modifier.fillMaxSize()) { if (shutter.value > 0f) rollShutter(shutter.value) }
     }
