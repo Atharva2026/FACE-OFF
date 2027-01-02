@@ -1,10 +1,12 @@
 # FaceOff
 
-Games you play with your face, on one phone, many of them two at a time. In the main one, a hurdle race, each player teaches the phone a movement their face can make, then uses it to jump. After a race, the phone replays your own movement against 68 settings and offers you one that fits better.
+FaceOff is a universal face and hand gesture controller for any Android game, with a set of party games built in. Its front door, **Play any game. Hands-free.**, opens Khidki: a small floating window that turns hand swipes, pinches, head tilts, facial moves, shouts and two-fist joysticks into touches for another app. No game needs to be changed.
 
-The app runs entirely on the phone. There is no account or server, and camera pictures are never saved or sent. One game, Kati Patang, also has a web page so that a friend without the app can play.
+The app runs entirely on the phone. There is no account or server, and camera pictures are never saved or sent. The Arcade behind the home screen also has a hurdle race where each player teaches the phone a movement their face can make, then uses it to jump; after a race the phone replays the movement against 68 settings and offers one that fits better. One game, Kati Patang, also has a web page so that a friend without the app can play.
 
-Five features are new and haven't been tried on a phone yet: Kaunsa Muh, Kati Patang, Wahi Shakal, Ishara Card and Bina Taar. They pass their automatic tests, which cover the rules and the file formats but not real faces, cameras, infrared or Bluetooth. The same goes for the newest parts of Awaaz and Khidki: your own phrases, the letters board, and saved or shared setups.
+The newest features pass their automatic tests, which cover the rules, hand gesture logic and file formats, but they haven't all been tried on a phone yet: hand gestures and the revised camera handling in Khidki, plus Kaunsa Muh, Kati Patang, Wahi Shakal, Ishara Card and Bina Taar. The same goes for the newest parts of Awaaz and Khidki: your own phrases, the letters board, and saved or shared setups.
+
+The home screen is a dark, modern shell in English. The old poster wall is one tap away under **Arcade**.
 
 ## Build and install
 
@@ -44,7 +46,7 @@ node --test web/test/*.test.mjs
 
 ## The demo, screen by screen
 
-1. **Start:** tap the **Race** poster, then choose Face vs face, Face vs bot or Touch duel. Touch duel needs no camera.
+1. **Start:** on the home screen tap **Open Controller** to play another game, or **Race a friend** to choose Face vs face, Face vs bot or Touch duel. Touch duel needs no camera. **Arcade** opens the old poster wall with the party games, and **Garage** sits at the top right.
 2. **Teach:** each half of the screen tells its own player what to do. The left player raises their eyebrows and the right player opens their mouth, and **Change** picks another movement or one of their own. They relax, do it three times on the drum, then say their name, so talking never makes them jump. The bar at the side follows their movement from the start. If the phone didn't see the movement it asked for, it says so.
 3. **Race:** five hurdles. Move while the painted zone is under you.
 4. **Rewind:** slow motion over the hurdle you hit, with your own movement drawn below. Drag to scrub.
@@ -64,11 +66,11 @@ These areas are invisible. Press and hold them.
 
 If the camera fails or a face leaves the frame, the race pauses and offers touch instead.
 
-Each feature has a switch in the **Garage** (bottom left of the start screen). Turn one off and the rest keeps working. The Garage also shows your test numbers, counted only from real face races saved on that phone.
+Each feature has a switch in the **Garage** (top right of the home screen, or bottom left of the Arcade wall). Turn one off and the rest keeps working. The Garage also shows your test numbers, counted only from real face races saved on that phone.
 
 ## The other games
 
-Each has a poster on the start screen and a switch in the Garage. Swipe the posters sideways to see them all.
+Each has a poster on the Arcade wall (from **Arcade** on the home screen) and a switch in the Garage. Swipe the posters sideways to see them all.
 
 **Hasna Mana Hai** means "no laughing". The phone reads out jokes, both masks get sillier with each one, and the first player to smile loses. A smile is measured from that player's own resting face and has to last 200 ms, so a twitch doesn't count. If someone is close to smiling, the phone says so. Hiding pauses the game. Most jokes are written in [Jokes.kt](app/src/main/java/com/faceoff/voice/Jokes.kt), and up to two a game come from the language model. Two people or one can play. It needs the camera, so it has no touch version.
 
@@ -127,9 +129,21 @@ The page loads MediaPipe's code from the jsDelivr CDN, so it needs internet. The
 
 `kite.js` repeats the rules in `KiteFight.kt`, `Flight.kt` and `Parcel.kt`. Both sides are tested against `web/test/example.json`, so change them together.
 
-## Khidki: play other games with your face
+## Universal Controller (Khidki): play any game
 
-Khidki means window. It floats over another game and turns your moves into swipes, taps or held joysticks. In Phone mode it scrolls other apps too. Open shutters mean the camera is on. Tap the window to shut it, which turns the camera off.
+Khidki means window. It is the universal controller behind **Open Controller**. It floats over another game and turns your hand and face moves into swipes, taps or held joysticks. In Phone mode it scrolls other apps too. Open shutters mean the camera is on. Tap the window to shut it, which turns the camera off.
+
+The controller screen starts with **Hands** selected. Hold one hand up, palm to the camera. It works on its own without loading the face model, so it is quicker and keeps the phone cooler. Hand moves are counted in palm lengths and need a short rest between swipes, so moving the phone or a shaking hand does not fire a gesture.
+
+| Hand move | What it sends |
+|---|---|
+| Swipe left, right, up or down | Swipe in that direction |
+| Close the thumb and index finger together (pinch) | Tap |
+| Open the hand again | Gets ready for the next gesture |
+
+Swipe gestures can be set to Easy, Normal or Firm with **Feel**. **Setup check** on the controller screen shows camera permission, Accessibility, battery status and the iQOO/vivo settings that keep FaceOff running over a game.
+
+Prefer your face? Choose **Face swipe** or **One tap**:
 
 | Move | Swipe games | One-tap games |
 |---|---|---|
@@ -138,7 +152,16 @@ Khidki means window. It floats over another game and turns your moves into swipe
 | Open your mouth wide | Swipe down | |
 | Shout | Nothing until you choose | Nothing until you choose |
 
-Tap the window at the bottom right of the start screen, practise the moves, then tap **Open the window**. The first time, Android asks you to switch on FaceOff under Accessibility. If it says the setting is restricted, open FaceOff's app info, tap the three dots, then **Allow restricted settings**. On vivo and iQOO phones, also allow high background power use for FaceOff in the battery settings.
+Tap **Open Controller** on the home screen, or the Khidki window at the bottom right of the Arcade wall, practise the moves, then tap **Open the window**. The first time, Android asks you to switch on FaceOff under Accessibility. If it says the setting is restricted, open FaceOff's app info, tap the three dots, then **Allow restricted settings**.
+
+### If the window says "Camera is busy" or a face/hand is slow to appear
+
+FaceOff now watches the camera state and tries to take the camera back by itself when another app is using it. It waits up to five seconds for the camera to start and, if pictures later stop, keeps retrying for four seconds (and binds the camera once more) before it gives up with a short reason in the window. If the phone froze FaceOff in the background while a game was in front, it notices the long gap on waking, does not count it as camera silence, and binds the camera again.
+
+- On vivo and iQOO phones: allow high background power use for FaceOff and turn on Autostart. Allow FaceOff in Game Space / Ultra Game Mode and lock it in Recents. The **Setup check** tab explains this and can open battery settings.
+- If a game says the camera is busy, the game itself may be using the camera for AR. Turn off the game's AR mode or set that game's Camera permission to **Don't allow** (App info → Permissions → Camera), and close other camera apps or screen recorders.
+- FaceOff keeps its face and hand models warm between screens and asks the camera for 480×360 at 30 fps instead of rebuilding at 60 fps, which cuts startup waits and heat.
+- In Hands mode only the hand model runs; face modes only load the face model. Two-fist Joysticks runs both.
 
 Use it with offline games only. Online games may not allow automatic input, and some ban players for it.
 
@@ -179,15 +202,15 @@ Android's own Camera Switches does similar things, so don't call this a first ei
 
 ### Save a setup for each game
 
-**My setups** keeps the moves, how firm they must be, and where the rings and buttons stand. Set up a game once, give it a name, and pick it next time. Up to eight fit. While a setup is in use, whatever you change or drag is kept in it. Choosing Swipe, One tap, Joysticks or Phone starts fresh and leaves the saved ones alone.
+**My setups** keeps the moves, how firm they must be, and where the rings and buttons stand. Set up a game once, give it a name, and pick it next time. Up to eight fit. While a setup is in use, whatever you change or drag is kept in it. Choosing Hands, Face swipe, One tap, Joysticks or Phone starts fresh and leaves the saved ones alone.
 
-**Share** shows a setup as a QR code, or sends it as a picture. On the other phone, open **My setups** and tap **Scan a setup**. It lists every move and waits for a yes, then adds the setup next to the ones already there. If the setup uses a movement you taught, the code carries that movement too, with the name from your Ishara Card. Your friend's own movement stays as it is. On a screen of another shape the markers may need a small drag.
+**Share** shows a setup as a QR code, or sends it as a picture. On the other phone, open **My setups** and tap **Scan a setup**. It lists every move and waits for a yes, then adds the setup next to the ones already there. If the setup uses a movement you taught, the code carries that movement too, with the name from your Ishara Card. Your friend's own movement stays as it is. On a screen of another shape the markers may need a small drag. Hands setups are saved and shared too: they carry the Hands kind but need no marker positions.
 
 ### What to know first
 
 Google's Project Gameface already moves a pointer on Android with the face, so don't call this a first.
 
-It has passed its automatic tests but has not been tried in a real game yet. The hand tracking and the joysticks have not run on a phone at all.
+Khidki's hand gestures and camera recovery pass automatic tests (including swipe direction, pinch, drift and setup codes) but have not been tried in a real game on a phone yet. The hand tracking and the joysticks have not run on a phone at all.
 
 ## Testing with people
 
@@ -249,4 +272,4 @@ These are inside `app/src/main/java/com/faceoff/`. The web page is in `web/`.
 
 The face and hand models are Google's MediaPipe Face Landmarker and Hand Landmarker.
 
-The fonts are Shrikhand and Baloo 2, under the SIL Open Font License. The licences are in `docs/licenses/`.
+The fonts are Space Grotesk (home and controller shell), Shrikhand and Baloo 2, all under the SIL Open Font License. The licences are in `docs/licenses/`.

@@ -124,15 +124,52 @@ class KhidkiWindow(private val service: AccessibilityService, screen: () -> Pair
         val step = (now - lastDraw).coerceIn(0, 50) / 220f; lastDraw = now
         swing = if (!motionOn || abs(aim - swing) <= step) aim else swing + step * (if (aim > swing) 1f else -1f)
         val flash = if (k.lastActAt == 0L) 0f else 1f - (now - k.lastActAt) / FLASH_MS
-        val face = k.face
-        khidki(Rect(4.dp.toPx(), 2.dp.toPx(), size.width - 4.dp.toPx(), 96.dp.toPx()), swing, k.lastAct, flash) { r -> if (face != null) with(masks) { mask(face, r.inflate(r.width * 0.16f), Paints.Rani, flash.coerceIn(0f, 1f)) } else with(masks) { emptyMask(r, Paints.Milk) } }
-        val words = when (phase) { Phase.LEARNING -> "Sit still ${(k.board.restLeftMs + 999) / 1000}"; Phase.NO_FACE -> "Come closer"; Phase.TROUBLE -> "Camera is busy"; Phase.CLOSED -> "Tap to play"; Phase.WATCHING -> "" }
-            .let { if (k.controls.sticks && !shut) k.handWords(now) else it }
+        val face = k.face; val hand = k.hand; val hands = k.controls.hands
+        khidki(Rect(4.dp.toPx(), 2.dp.toPx(), size.width - 4.dp.toPx(), 96.dp.toPx()), swing, k.lastAct, flash) { r ->
+            when {
+                face != null -> with(masks) { mask(face, r.inflate(r.width * 0.16f), Paints.Rani, flash.coerceIn(0f, 1f)) }
+                hands && hand != null && !shut -> handSketch(hand, r.inflate(r.width * 0.06f), flash.coerceIn(0f, 1f))
+                else -> with(masks) { emptyMask(r, Paints.Milk) }
+            }
+        }
+        val err = if (shut) null else game.tracker.error
+        val base = if (err != null) err else when (phase) {
+            Phase.LEARNING -> if (hands) "Show your hand" else "Sit still ${(k.board.restLeftMs + 999) / 1000}"
+            Phase.NO_FACE -> if (hands) "Show your hand" else "Come closer"
+            Phase.TROUBLE -> k.troubleWhy
+            Phase.CLOSED -> "Tap to play"
+            Phase.WATCHING -> ""
+        }
+        val words = when {
+            shut || err != null -> base
+            k.controls.sticks -> k.handWords(now)
+            hands -> k.lastHand?.takeIf { now - k.lastHandAt < 1100 }?.say?.plus("!") ?: base
+            else -> base
+        }
         if (words.isNotEmpty()) plate(words)
         if (shut) { button(0, "Setup", Paints.Cobalt); button(1, "Stop", Paints.Vermilion) }
-        val now2 = "FaceOff window, " + when (phase) { Phase.WATCHING -> "watching"; Phase.LEARNING -> "learning how you sit"; Phase.NO_FACE -> "no face in view"; Phase.TROUBLE -> "camera is busy"; Phase.CLOSED -> "closed" }
+        val now2 = "FaceOff window, " + when (phase) {
+            Phase.WATCHING -> if (hands) "watching your hand" else "watching"
+            Phase.LEARNING -> if (hands) "waiting for your hand" else "learning how you sit"
+            Phase.NO_FACE -> if (hands) "no hand in view" else "no face in view"
+            Phase.TROUBLE -> k.troubleWhy
+            Phase.CLOSED -> "closed"
+        }
         if (now2 != said) { said = now2; post { contentDescription = now2 } }
         if (swing != aim || flash > 0f) postInvalidateOnAnimation()
+    }
+
+    /** A small copy of the hand the camera sees, with the joints joined up. */
+    private fun DrawScope.handSketch(hand: com.faceoff.core.Hand, r: Rect, flash: Float) {
+        val pts = hand.points
+        if (pts == null || pts.size < 42) {
+            drawCircle(Paints.Marigold, r.width * 0.2f, r.center); drawCircle(Paints.Ink, r.width * 0.2f, r.center, style = Stroke(2.dp.toPx())); return
+        }
+        fun at(i: Int) = Offset(r.left + pts[i * 2].coerceIn(0f, 1f) * r.width, r.top + pts[i * 2 + 1].coerceIn(0f, 1f) * r.height)
+        val links = listOf(0 to 1, 1 to 2, 2 to 3, 3 to 4, 0 to 5, 5 to 6, 6 to 7, 7 to 8, 5 to 9, 9 to 10, 10 to 11, 11 to 12, 9 to 13, 13 to 14, 14 to 15, 15 to 16, 13 to 17, 17 to 18, 18 to 19, 19 to 20, 0 to 17)
+        for ((a, b) in links) drawLine(if (flash > 0f) Paints.Vermilion else Paints.Rani, at(a), at(b), 2.2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+        for (i in 0..20) drawCircle(if (i == 4 || i == 8) Paints.Marigold else Paints.Milk, if (i == 4 || i == 8) 3.2.dp.toPx() else 2.1.dp.toPx(), at(i))
+        if (hand.pinch < com.faceoff.core.HandMoves.PINCH_OFF) drawCircle(Paints.Marigold.copy(alpha = 0.5f), 6.dp.toPx(), (at(4) + at(8)) / 2f, style = Stroke(2.dp.toPx()))
     }
 
     private fun DrawScope.plate(words: String) {

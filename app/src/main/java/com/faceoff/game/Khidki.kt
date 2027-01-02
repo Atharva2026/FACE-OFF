@@ -8,6 +8,9 @@ import androidx.compose.runtime.setValue
 import com.faceoff.core.Act
 import com.faceoff.core.BodyMove
 import com.faceoff.core.Controls
+import com.faceoff.core.Hand
+import com.faceoff.core.HandMove
+import com.faceoff.core.HandMoves
 import com.faceoff.core.MoveBoard
 import com.faceoff.core.MoveCard
 import com.faceoff.core.Setup
@@ -31,10 +34,13 @@ class Khidki(private val game: Game, private val context: Context) {
     enum class Phase { CLOSED, LEARNING, WATCHING, NO_FACE, TROUBLE }
 
     private val prefs = context.getSharedPreferences("khidki", Context.MODE_PRIVATE)
-    private var kept by mutableStateOf(Controls.decode(prefs.getString("controls", null)))
+    private var kept by mutableStateOf(prefs.getString("controls", null)?.let { Controls.decode(it) } ?: Controls.HANDS)
     var controls: Controls
         get() = kept
-        @Synchronized set(c) { kept = c; sticks.reach = Sticks.reachOf(c.firm); prefs.edit().putString("controls", c.encode()).apply(); board = boardFor(c, board) }
+        @Synchronized set(c) {
+            kept = c; sticks.reach = Sticks.reachOf(c.firm); handMoves.reach = HandMoves.reachOf(c.firm)
+            prefs.edit().putString("controls", c.encode()).apply(); board = boardFor(c, board)
+        }
 
     // ---- saved setups ----
 
@@ -102,21 +108,57 @@ class Khidki(private val game: Game, private val context: Context) {
     @Volatile var lastAct = Act.NONE; private set
     @Volatile var lastActAt = 0L; private set
     @Volatile var lastFrameAt = 0L; private set
+    /** The hand in the latest picture, while there is one. */
+    @Volatile var hand: Hand? = null; private set
+    /** The hand gesture that was last sent, for the practice screen and the floating window. */
+    @Volatile var lastHand: HandMove? = null; private set
+    @Volatile var lastHandAt = 0L; private set
+    /** Why the window is in trouble, in words the player can act on. */
+    @Volatile var troubleWhy = "Camera is busy"; private set
     /** Hands the action to the other game. Null while practising. */
     @Volatile var send: ((Act) -> Unit)? = null
     private val sticks = Sticks().apply { reach = Sticks.reachOf(kept.firm) }
+    private val handMoves = HandMoves().apply { reach = HandMoves.reachOf(kept.firm) }
     @Volatile private var brokeAt = 0L
     private var seenAt = 0L
     private var aspect = 0f
+    /** The tracker watches hands for both hand modes; only the face modes load the face model. */
+    val needsHands: Boolean get() = kept.hands || kept.sticks
+    val needsFace: Boolean get() = !kept.hands
 
     private fun boardFor(c: Controls, from: MoveBoard?) = MoveBoard(c.moves, c.firm, game.players[0].settings, from)
 
-    @Synchronized fun open() { sticks.reset(); brokeAt = 0; board = boardFor(kept, null); lastMove = null; lastAct = Act.NONE; lastActAt = 0; lastFrameAt = now(); seenAt = now(); phase = Phase.LEARNING }
-    @Synchronized fun close(trouble: Boolean = false) { phase = if (trouble) Phase.TROUBLE else Phase.CLOSED; face = null; sticks.reset() }
+    @Synchronized fun open() {
+        sticks.reset(); handMoves.reset(); brokeAt = 0; board = boardFor(kept, null)
+        lastMove = null; lastAct = Act.NONE; lastActAt = 0; lastFrameAt = now(); seenAt = now(); aspect = 0f
+        hand = null; lastHand = null; lastHandAt = 0; phase = Phase.LEARNING
+    }
+    @Synchronized fun close(trouble: Boolean = false, why: String = "Camera is busy") {
+        phase = if (trouble) Phase.TROUBLE else Phase.CLOSED; face = null; hand = null; sticks.reset(); handMoves.reset()
+        if (trouble) troubleWhy = why
+    }
     private val shut get() = phase == Phase.CLOSED || phase == Phase.TROUBLE
 
-    fun hands(f: HandFrame) {
-        if (shut || !kept.sticks) return
+    @Synchronized fun hands(f: HandFrame) {
+        if (shut) return
+        lastFrameAt = now()
+        if (kept.hands) {
+            val t = now()
+            val gesture = handMoves.push(f.captureMs, f.aspect, f.hands)
+            val biggest = f.hands.maxByOrNull { it.size }
+            if (biggest != null) {
+                hand = biggest; seenAt = lastFrameAt
+                phase = Phase.WATCHING
+            } else if (lastFrameAt - seenAt > 400) {
+                hand = null
+                phase = Phase.NO_FACE
+            }
+            if (gesture != null && emit(gesture.act, f.captureMs, gesture.say)) {
+                lastHand = gesture; lastHandAt = t
+            }
+            return
+        }
+        if (!kept.sticks) return
         val before = Side.entries.map { hold(it) != null }
         sticks.push(f.captureMs, f.aspect, f.hands)
         for (s in Side.entries) if (!before[s.ordinal] && hold(s) != null && send != null)
@@ -125,9 +167,19 @@ class Khidki(private val game: Game, private val context: Context) {
     /** How far a fist pushes its stick, from -1 to 1 each way. Null when it holds nothing. */
     fun hold(side: Side): Pair<Float, Float>? = if (shut || !kept.sticks) null else sticks.hold(side, now())
     /** Android dropped the touches, mostly because somebody touched the screen. */
-    fun letGo() { sticks.letGo(); brokeAt = now() }
+    fun letGo() { sticks.letGo(); handMoves.reset(); brokeAt = now() }
+    /** Whether a hand is in view right now, for the hand practice screen. */
+    fun seesHand(within: Long = 400): Boolean = hand != null && now() - lastFrameAt <= within
     /** What the hands should do next. Empty while both hold a stick. */
     fun handWords(at: Long): String {
+        if (kept.hands) {
+            val l = lastHand
+            return when {
+                l != null && at - lastHandAt < 1400 -> l.say + "!"
+                !seesHand() -> "Show your hand"
+                else -> "Swipe or pinch"
+            }
+        }
         val held = Side.entries.map { hold(it) != null }; val seen = Side.entries.count { sticks.sees(it, now()) }
         return when { held.all { it } -> ""; brokeAt > 0 && at - brokeAt < BROKE_MS -> "Open your fists, then close"; seen == 0 -> "Hold up your fists"; held.none { it } -> "Close your fists"; else -> "" }
     }
@@ -154,12 +206,18 @@ class Khidki(private val game: Game, private val context: Context) {
 
     private fun act(move: BodyMove, at: Long) {
         val a = controls.map[move] ?: return
+        if (emit(a, at, move.name)) lastMove = move
+    }
+
+    /** Sends [a] if the gap allows. The practice screen sees [lastAct] even when nothing is sent. */
+    @Synchronized private fun emit(a: Act, at: Long, what: String): Boolean {
         // Android drops a gesture when the next one starts, so a shout and a tilt together must not send two.
-        if (a == Act.NONE || now() - lastActAt < kept.gapMs) return
-        lastMove = move; lastAct = a; lastActAt = now()
-        val out = send ?: return
+        if (a == Act.NONE || now() - lastActAt < kept.gapMs) return false
+        lastAct = a; lastActAt = now()
+        val out = send ?: return true
         out(a)
-        game.diary.note("Khidki", "$move -> $a, ${now() - at} ms after it was seen, camera %.0f fps".format(game.tracker.stats.cameraFps))
+        game.diary.note("Khidki", "$what -> $a, ${now() - at} ms after it was seen, camera %.0f fps".format(game.tracker.stats.cameraFps))
+        return true
     }
 
     private fun now() = SystemClock.elapsedRealtime()

@@ -91,7 +91,7 @@ private fun Root(game: Game) {
     BackHandler(game.screen != Screen.ATTRACT) { if (!game.stepBack()) game.go(Screen.ATTRACT) }
     Box(Modifier.fillMaxSize()) {
         when (shown) {
-            Screen.ATTRACT -> AttractScreen(game)
+            Screen.ATTRACT -> HomeScreen(game)
             Screen.TEACH -> TeachScreen(game)
             Screen.RACE -> RaceScreen(game)
             Screen.REWIND -> RewindScreen(game)

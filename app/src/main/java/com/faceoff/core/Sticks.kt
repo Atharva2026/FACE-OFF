@@ -6,9 +6,11 @@ import kotlin.math.sqrt
 /**
  * One hand in one picture. [x] and [y] are the middle of the palm and [size] is the length of the palm, all in picture
  * heights and mirrored, so the player's left is on the left. [spread] is how far the fingertips are from the wrist,
- * counted in palms: under 1 for a fist, near 2 for a flat hand.
+ * counted in palms: under 1 for a fist, near 2 for a flat hand. [pinch] is the distance between the thumb tip and the
+ * index tip in palms, so it is small when they pinch together. [points] are the 21 mirrored joints as x,y pairs in the
+ * picture, when a screen wants to draw them.
  */
-class Hand(val x: Float, val y: Float, val size: Float, val spread: Float)
+class Hand(val x: Float, val y: Float, val size: Float, val spread: Float, val pinch: Float = 1f, val points: FloatArray? = null)
 
 private const val WRIST = 0
 private val KNUCKLES = intArrayOf(5, 9, 13, 17)
@@ -26,7 +28,10 @@ fun handOf(points: FloatArray, world: FloatArray, aspect: Float): Hand? {
     for (k in KNUCKLES) { x += points[k * 2]; y += points[k * 2 + 1] }
     var spread = 0f
     for (i in 0..3) { val palm = deep(KNUCKLES[i], WRIST); if (palm < 1e-4f) return null; spread += deep(TIPS[i], WRIST) / palm / 4 }
-    return Hand(x / 5 * aspect, y / 5, size, spread)
+    // The thumb tip (4) and index tip (8) are in the world points, which keep their lengths when a hand points at the phone.
+    val palm = deep(WRIST, 9)
+    val pinch = if (palm > 1e-4f && (deep(4, 8) > 1e-4f || world[4 * 3] != 0f || world[4 * 3 + 1] != 0f || world[8 * 3] != 0f || world[8 * 3 + 1] != 0f)) deep(4, 8) / palm else 1f
+    return Hand(x / 5 * aspect, y / 5, size, spread, pinch, points.copyOf())
 }
 
 enum class Side { LEFT, RIGHT }

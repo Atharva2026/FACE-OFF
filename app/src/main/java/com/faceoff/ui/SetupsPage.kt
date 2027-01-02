@@ -39,7 +39,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun kindOf(c: Controls) = if (c.sticks) "Joysticks" else if (c.phone) "Phone" else if (c.map.values.any { it in listOf(Act.LEFT, Act.RIGHT, Act.UP, Act.DOWN) }) "Swipes" else "Taps"
+private fun kindOf(c: Controls) = when {
+    c.sticks -> "Joysticks"
+    c.phone -> "Phone"
+    c.hands -> "Hands"
+    c.map.values.any { it in listOf(Act.LEFT, Act.RIGHT, Act.UP, Act.DOWN) } -> "Face swipes"
+    else -> "Taps"
+}
 private fun whose(s: Setup) = s.movement?.let { if (it.owner.isEmpty()) "a friend's movement" else "${it.owner}'s movement" }
 private fun address(s: Setup) = "faceoff:" + s.code()
 
@@ -115,6 +121,10 @@ internal fun SetupOffer(game: Game, s: Setup) {
                 Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(5.dp)) {
                     Txt("What it does", bold = true, size = 18.sp)
                     if (s.controls.sticks) Txt("Two fists hold the joysticks", size = 16.sp)
+                    if (s.controls.hands) {
+                        Txt("Hand swipes move the character", size = 16.sp)
+                        Txt("Pinch thumb and index finger to tap", size = 16.sp)
+                    }
                     for (m in s.controls.moves) Row(Modifier.fillMaxWidth()) {
                         Txt(if (m == BodyMove.TAUGHT) s.movement?.name ?: "Your own move" else m.say, Modifier.weight(1f), size = 16.sp); Txt(s.controls.map.getValue(m).label, bold = true, size = 16.sp)
                     }

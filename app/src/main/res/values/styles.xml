@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="marigold">#FFB20F</color>
-    <style name="FaceOff" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/marigold</item>
+    <color name="bg_dark">#0B0D14</color>
+    <style name="FaceOff" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg_dark</item>
         <item name="android:forceDarkAllowed" tools:targetApi="29" xmlns:tools="http://schemas.android.com/tools">false</item>
     </style>
     <string name="tap_about">Swipes, scrolls, taps or holds a joystick, or goes Back, Home or to your recent apps, when you make the movement you chose. This helps people who can\'t use the touch screen. It doesn\'t read what is on your screen.</string>
