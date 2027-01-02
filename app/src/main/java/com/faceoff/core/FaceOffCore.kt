@@ -18,6 +18,8 @@ class Detector(private val s: Settings) {
     private var prev: Sample? = null
     private var armed = true
     private var last = Long.MIN_VALUE / 2
+    /** Whatever is happening now doesn't count. It must relax first. */
+    fun disarm() { armed = false }
     fun push(x: Sample): Long? {
         val p = prev; prev = x
         if (x.v < s.on * s.offRatio) armed = true

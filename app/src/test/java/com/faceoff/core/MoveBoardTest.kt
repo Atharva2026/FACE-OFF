@@ -21,4 +21,66 @@ class MoveBoardTest {
     }
 
     @Test fun noPointsNoPose() = assertNull(poseOf(FloatArray(10), 1f))
+
+    // ---- which move ----
+
+    private val all = BodyMove.entries.toSet() - setOf(BodyMove.LEAN_LEFT, BodyMove.LEAN_RIGHT, BodyMove.TAUGHT)
+
+    /** Plays a made-up player to the board at 30 pictures a second: two seconds of rest, then [play], timed from 0. */
+    private class Rig(moves: Set<BodyMove>, private val fps: Int = 30) {
+        val board = MoveBoard(moves, Firm.NORMAL, DefaultSettings); private var t = 10_000L
+        val got = ArrayList<Pair<BodyMove, Long>>()
+        fun frame(now: Long, tilt: Float = 0f, lean: Float = 0f, shapes: Map<Int, Float> = emptyMap(), seen: Boolean = true) {
+            val x = FloatArray(52).also { it[3] = 0.1f; it[25] = 0.05f; shapes.forEach { (i, v) -> it[i] = v } }
+            board.push(now, if (seen) Pose(tilt, 0.6f + lean * 0.2f, 0.2f) else null, x, 0f)?.let { got += it to now - t }
+        }
+        fun play(ms: Long, f: Rig.(Long) -> Unit): List<BodyMove> {
+            val step = 1000L / fps
+            for (r in 0..2100L step step) frame(r + 10_000)
+            t = 12_200
+            for (n in 0..ms step step) { at = t + n; f(n) }
+            return got.map { it.first }
+        }
+        var at = 0L
+    }
+    private fun rig(moves: Set<BodyMove> = all, fps: Int = 30) = Rig(moves, fps)
+
+    @Test fun tiltLeftIsOneSwipeNotMany() = assertEquals(listOf(BodyMove.TILT_LEFT), rig().play(2500) { frame(at, tilt = if (it in 200..2200) 20f else 0f) })
+    @Test fun tiltRightIsTheOther() = assertEquals(listOf(BodyMove.TILT_RIGHT), rig().play(2500) { frame(at, tilt = if (it in 200..600) -20f else 0f) })
+    @Test fun tiltThereAndBackIsNotTwoMoves() = assertEquals(listOf(BodyMove.TILT_LEFT), rig().play(2500) { frame(at, tilt = when (it) { in 200..600 -> 20f; in 601..900 -> -5f; else -> 0f }) })
+    @Test fun aLeanCounts() = assertEquals(listOf(BodyMove.LEAN_RIGHT), rig(setOf(BodyMove.LEAN_LEFT, BodyMove.LEAN_RIGHT)).play(1500) { frame(at, lean = if (it in 200..800) 1.1f else 0f) })
+
+    /** Coming closer or turning to talk changes how wide the eyes look. Neither is a lean to the side. */
+    @Test fun leaningInIsNotLeaningSideways() {
+        val b = MoveBoard(setOf(BodyMove.LEAN_LEFT, BodyMove.LEAN_RIGHT), Firm.NORMAL, DefaultSettings); val x = FloatArray(52)
+        for (t in 0..2400L step 33) b.push(t, Pose(0f, 0.6f, 0.2f), x, 0f)
+        for (t in 2433..5000L step 33) assertNull(b.push(t, Pose(0f, 0.6f, if (t < 3500) 0.15f else 0.28f), x, 0f))
+    }
+
+    @Test fun aTiltIsCaughtQuickly() {
+        for (fps in listOf(15, 30)) { val r = rig(fps = fps); r.play(1000) { frame(at, tilt = (it / 10f).coerceAtMost(20f)) }; assertEquals(1, r.got.size); assertTrue("$fps fps: ${r.got}", r.got[0].second <= 200) }
+    }
+
+    @Test fun nothingFiresWhileLearningRest() {
+        val b = MoveBoard(all, Firm.NORMAL, DefaultSettings)
+        for (t in 0..1900L step 33) assertNull(b.push(t, Pose(if (t > 800) 20f else 0f, 0.6f, 0.2f), FloatArray(52), 0f))
+        assertFalse(b.ready); assertTrue(b.restLeftMs in 1..200)
+    }
+
+    @Test fun talkingIsNotAnOpenMouth() = assertEquals(emptyList<BodyMove>(), rig().play(10_000) { frame(at, shapes = mapOf(25 to 0.2f + 0.15f * sin(it / 60.0).toFloat())) })
+    @Test fun aWideMouthIs() = assertEquals(listOf(BodyMove.MOUTH), rig().play(1500) { frame(at, shapes = mapOf(25 to if (it in 200..700) 0.75f else 0.05f)) })
+
+    /** Somebody who walks back in leaning over has not asked for a swipe. Once they sit up, they can play again. */
+    @Test fun comingBackIntoViewIsNotAMove() {
+        assertEquals(emptyList<BodyMove>(), rig().play(3000) { frame(at, tilt = if (it < 1000) 0f else 20f, seen = it !in 300..1300) })
+        assertEquals(listOf(BodyMove.TILT_LEFT), rig().play(5000) { frame(at, tilt = if (it in 1000..3000 || it in 3600..4000) 20f else 0f, seen = it !in 300..1300) })
+    }
+
+    @Test fun slowSlouchingIsFollowed() = assertEquals(listOf(BodyMove.TILT_LEFT), rig().play(64_000) { frame(at, tilt = (it / 5000f).coerceAtMost(12f) + if (it > 62_000) 20f else 0f) }).also {
+        assertEquals(emptyList<BodyMove>(), rig().play(61_000) { frame(at, tilt = (it / 5000f).coerceAtMost(12f)) })
+    }
+
+    @Test fun aSlowRealTiltStillCounts() = assertEquals(listOf(BodyMove.TILT_LEFT), rig().play(2500) { frame(at, tilt = (it / 75f).coerceAtMost(20f)) })
+    @Test fun twoMovesAtOnceGiveOne() = assertEquals(listOf(BodyMove.BROWS), rig().play(1500) { val on = it in 200..700; frame(at, shapes = mapOf(3 to if (on) 0.9f else 0.1f, 25 to if (on) 0.5f else 0.05f)) })
+    @Test fun onlyChosenMovesCount() = assertEquals(emptyList<BodyMove>(), rig(setOf(BodyMove.BROWS)).play(1500) { frame(at, tilt = if (it in 200..700) 20f else 0f) })
 }
