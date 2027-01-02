@@ -80,7 +80,7 @@ Two people have played both by face. They found Patang fun and clear. They didn'
 
 **Kaunsa Muh?** means "which face?". One secret face is the control, and nobody is told which. Players relax, pull every face they know for nine seconds, then hunt for the secret one. The nearer you are, the higher your mask climbs towards a clay pot, and holding the right face breaks it. It only picks faces that everyone playing managed in the warm-up. If nobody finds it, the phone gives a hint about where on the face to look. Three rounds, and the last one usually wants two faces at once. One or two people can play. It needs the camera.
 
-**Kati Patang** sends a kite to a friend. Fly five crossings alone, and the whole flight is packed into a link and a QR code. Your friend fights that exact flight, then can send one back. A friend with the app can scan the code without internet, and anyone else opens the link in a browser. The link works only after the web page below has been put online. A link is not proof against cheating.
+**Kati Patang** sends a kite to a friend. Fly five crossings alone, and the whole flight is packed into a link and a QR code. Your friend fights that exact flight, then can send one back. A friend with the app can scan the code without internet, and anyone else opens the link in a browser. A link is not proof against cheating.
 
 **Wahi Shakal** means "the same face". Pick up to 100 photos at a time, then make a face, and the photo with the most similar expression comes forward. It compares expressions, not who people are. The photos are read on the phone, kept in memory and forgotten when the app closes.
 
@@ -115,7 +115,7 @@ python3 -m http.server 8123 --bind 127.0.0.1 --directory web
 
 Then open `http://localhost:8123`. Browsers allow the camera only on `localhost` or an HTTPS page. A finger works in place of a face.
 
-**It is not online yet, so links sent from the app don't open.** To publish it, choose GitHub Actions as the source under Settings, Pages, then run the **Kati Patang page** workflow from the Actions tab. It never runs by itself. The app expects the page at `https://atharva2026.github.io/FACE-OFF/`.
+It is online at <https://atharva2026.github.io/FACE-OFF/>, and links sent from the app open there. After changing anything in `web/`, run the **Kati Patang page** workflow from the Actions tab to publish it again. It never runs by itself.
 
 The page loads MediaPipe's code from the jsDelivr CDN, so it needs internet. The camera picture is read in the browser and isn't saved or sent. The flight sits after the `#` in the link, and browsers don't send that part to the server.
 
