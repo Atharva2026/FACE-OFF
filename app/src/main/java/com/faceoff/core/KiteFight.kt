@@ -10,8 +10,9 @@ import kotlin.math.sin
  * The rules of the kite fight. An electric wire moves to a new height, then the strings cross. The higher kite cuts
  * the other one, but a kite that touches the wire is out. So the best place is just under the wire.
  * It only knows heights and milliseconds, so it can be tested without a phone.
+ * [course] fixes the wires. With a [rival], lane 1 is a kite that flew before and is flown again from its record.
  */
-class KiteFight(seed: Int, private val goal: Int = 3, private val rounds: Int = 7) {
+class KiteFight(seed: Int, private val goal: Int = 3, private val rounds: Int = 7, private val course: List<Float>? = null, private val rival: Flight? = null) {
     enum class Phase(val ms: Long) { SHOW(3200), PECH(3000), AFTER(2600), DONE(0) }
     sealed interface Event {
         data object Cross : Event
@@ -33,7 +34,7 @@ class KiteFight(seed: Int, private val goal: Int = 3, private val rounds: Int = 
     var round = 1; private set
     /** How long this phase lasts. The first wait is longer, so people can come down from the warm-up and try their kite. */
     val length: Long get() = if (phase == Phase.SHOW && round == 1) FIRST_MS else phase.ms
-    var wire = nextWire(0.6f); private set
+    var wire = course?.get(0) ?: nextWire(0.6f); private set
     var wireBefore = wire; private set
     /** Who won the crossing that just ended. null: nobody. */
     var winner: Int? = null; private set
@@ -44,6 +45,8 @@ class KiteFight(seed: Int, private val goal: Int = 3, private val rounds: Int = 
     /** What this player should do now. The best place is just under the wire. */
     fun advice(lane: Int): Advice = (wire - height[lane]).let { if (it < 0.04f) Advice.DOWN else if (it > 0.16f) Advice.UP else Advice.GOOD }
 
+    /** Where the wire goes after this one. */
+    internal fun nextWire(): Float { wire = nextWire(wire); return wire }
     private fun nextWire(last: Float): Float { var w: Float; do { w = LOW + random.nextFloat() * (HIGH - LOW) } while (abs(w - last) < 0.1f); return w }
 
     /** Who leads overall. null is a draw. */
@@ -54,6 +57,7 @@ class KiteFight(seed: Int, private val goal: Int = 3, private val rounds: Int = 
         val pull = 1f - exp(-dt / LAG_MS)
         for (i in 0..1) height[i] += (level[i].coerceIn(0f, 1.3f) - height[i]) * pull
         spent += dt
+        if (rival != null) height[1] = rival.during(this)
         when (phase) {
             Phase.SHOW -> if (spent >= length) { enter(Phase.PECH); return Event.Cross }
             Phase.PECH -> {
@@ -71,7 +75,7 @@ class KiteFight(seed: Int, private val goal: Int = 3, private val rounds: Int = 
             }
             Phase.AFTER -> if (spent >= phase.ms) {
                 if (score.max() >= goal || round >= rounds) { enter(Phase.DONE); return Event.Over }
-                round++; wireBefore = wire; wire = nextWire(wire); shocked.fill(false); touching.fill(0); late.fill(0f); winner = null
+                round++; wireBefore = wire; wire = course?.get(round - 1) ?: nextWire(wire); shocked.fill(false); touching.fill(0); late.fill(0f); winner = null
                 enter(Phase.SHOW); return Event.Next
             }
             Phase.DONE -> Unit

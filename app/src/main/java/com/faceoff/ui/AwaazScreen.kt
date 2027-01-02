@@ -69,20 +69,28 @@ private fun Board(game: Game, camera: Boolean) {
                         !camera -> Txt("Tap a word to say it", bold = true, size = 16.sp)
                         problem != null -> Txt(problem!!, bold = true, size = 14.sp)
                         !seen -> { Txt("Face the phone", bold = true, size = 16.sp); Txt("The lights wait for you", size = 14.sp) }
-                        else -> { Txt(p.movement, bold = true, size = 17.sp, lines = 1); Txt("picks the lit word", size = 14.sp) }
+                        a.fit == Awaaz.Fit.REST -> { Txt("Relax your face", bold = true, size = 17.sp); Txt("Mouth closed", size = 14.sp) }
+                        a.fit == Awaaz.Fit.MOVE -> { Txt("Now move!", bold = true, size = 17.sp); Txt("Hold it", size = 14.sp) }
+                        else -> { Txt(p.movement, bold = true, size = 17.sp, lines = 1); Txt(a.fitNote ?: game.borrowed?.let { if (it.owner.isEmpty()) "from a card" else "from ${it.owner}'s card" } ?: "picks the lit word", size = 14.sp, lines = 2) }
                     }
                 }
             }
             Column(Modifier.weight(0.7f).fillMaxHeight(), Arrangement.spacedBy(12.dp)) {
                 for (row in Awaaz.WORDS.indices.chunked(2)) Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
-                    for (i in row) WordPlate(game, i, Modifier.weight(1f).fillMaxHeight(), scanning = a.taught && camera && seen) { frame }
+                    for (i in row) ScanPlate(Awaaz.WORDS[i], WORD_PAINT[i], Modifier.weight(1f).fillMaxHeight(), lit = { a.lit == i && a.taught && camera && seen && a.fit == null }, said = a.said == i, other = a.said != null && a.said != i, progress = a::progress, frame = { frame }) { a.say(i) }
                 }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    if (a.taught && camera) {
+                    // A borrowed card needs three buttons of its own, and there isn't room for both.
+                    if (a.taught && camera && game.borrowed == null) {
                         PlateButton("Slower", color = Paints.Cobalt, size = 16.sp, slim = true, enabled = a.pace > 0) { a.pace(a.pace - 1) }
                         PlateButton("Faster", color = Paints.Cobalt, size = 16.sp, slim = true, enabled = a.pace < Awaaz.PACES.lastIndex) { a.pace(a.pace + 1) }
                     }
-                    if (game.flags[Flag.LEARN]) PlateButton(if (a.taught) "New movement" else "Teach it", color = if (a.taught) Paints.Peacock else Paints.Rani, size = 16.sp, slim = true) { game.teachToTalk() }
+                    if (game.borrowed != null) {
+                        if (camera) PlateButton("Fit to me", color = Paints.Peacock, size = 16.sp, slim = true, enabled = a.fit == null && seen) { a.fit() }
+                        var sure by remember { mutableStateOf(false) }
+                        PlateButton(if (sure) "Replace mine?" else "Keep it", size = 16.sp, slim = true) { if (game.hasOwn && !sure) sure = true else game.keepCard() }
+                        PlateButton("Put away", color = Paints.Cobalt, size = 16.sp, slim = true) { game.returnCard() }
+                    } else if (game.flags[Flag.LEARN]) PlateButton(if (a.taught) "New movement" else "Teach it", color = if (a.taught) Paints.Peacock else Paints.Rani, size = 16.sp, slim = true) { game.teachToTalk() }
                     Spacer(Modifier.weight(1f))
                     PlateButton("Done", color = Paints.Vermilion, size = 16.sp, slim = true) { game.go(Screen.ATTRACT) }
                 }
@@ -92,24 +100,24 @@ private fun Board(game: Game, camera: Boolean) {
     }
 }
 
+/** One choice on a scanning board. It lights in its turn, and a tap works too. */
 @Composable
-private fun WordPlate(game: Game, i: Int, modifier: Modifier, scanning: Boolean, frame: () -> Long) {
-    val a = game.awaaz; val art = LocalArt.current; val word = Awaaz.WORDS[i]; val said = a.said == i
-    val source = remember { MutableInteractionSource() }
-    Box(modifier.clickable(source, null, role = Role.Button) { a.say(i) }
-        .semantics { contentDescription = word; if (said) liveRegion = LiveRegionMode.Assertive }
+internal fun ScanPlate(word: String, color: Color, modifier: Modifier, lit: () -> Boolean, said: Boolean, other: Boolean, progress: () -> Float, frame: () -> Long, saidAs: String = word, onClick: () -> Unit) {
+    val art = LocalArt.current; val source = remember { MutableInteractionSource() }; val shown = if (said) saidAs else word
+    Box(modifier.clickable(source, null, role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = shown; if (said) liveRegion = LiveRegionMode.Assertive }
         .drawBehind {
             frame()
-            val lit = a.lit == i && (scanning || said); val other = a.said != null && !said
-            val paint = WORD_PAINT[i].let { if (said) Paints.Marigold else if (lit) it else lerp(it, Paints.Ink, if (other) 0.7f else 0.42f) }
+            val on = lit() && !other
+            val paint = color.let { if (said) Paints.Marigold else if (on) it else lerp(it, Paints.Ink, if (other) 0.7f else 0.42f) }
             val depth = 9.dp.toPx(); val face = Size(size.width, size.height - depth); val r = CornerRadius(16.dp.toPx())
             drawRoundRect(Paints.Ink, Offset(0f, depth), face, r)
             drawRoundRect(paint, if (said) Offset(0f, depth * 0.7f) else Offset.Zero, face, r)
             val dy = if (said) depth * 0.7f else 0f
             drawRoundRect(Paints.Ink, Offset(0f, dy), face, r, style = Stroke(4.dp.toPx()))
-            bulbs(Rect(0f, dy, face.width, dy + face.height), if (said) 1f else if (lit) 1f - a.progress() else 0f)
-            val want = face.height * (if (said) 0.52f else 0.44f); val s = minOf(want, want * face.width * 0.78f / art.width(word, want))
-            with(art) { sign(word, face.width / 2, dy + face.height / 2 + s * 0.34f, s, if (said) Paints.Vermilion else if (lit) Paints.Milk else lerp(Paints.Milk, Paints.Ink, if (other) 0.6f else 0.3f), depth = s * 0.08f, shine = lit || said) }
+            bulbs(Rect(0f, dy, face.width, dy + face.height), if (said) 1f else if (on) 1f - progress() else 0f)
+            val want = face.height * (if (said) 0.52f else 0.44f); val s = minOf(want, want * face.width * 0.78f / art.width(shown, want))
+            with(art) { sign(shown, face.width / 2, dy + face.height / 2 + s * 0.34f, s, if (said) Paints.Vermilion else if (on) Paints.Milk else lerp(Paints.Milk, Paints.Ink, if (other) 0.6f else 0.3f), depth = s * 0.08f, shine = on || said) }
         })
 }
 

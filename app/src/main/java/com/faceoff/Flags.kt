@@ -22,6 +22,11 @@ enum class Flag(val title: String, val detail: String) {
     HASNA("Hasna Mana Hai", "The first one to smile loses"),
     PATANG("Patang, the kite fight", "How far you move is how high your kite flies"),
     REAL_GAME("Khidki, play any game", "A floating window turns your face into swipes"),
+    KAUNSA("Kaunsa Muh, the secret face", "Nobody says which face is the control"),
+    CARD("Ishara Card", "Your movement on a card another phone can scan"),
+    ROOM("Bina Taar, no wires", "Your movement works the fan, the TV or a laptop"),
+    KATI("Kati Patang, send a kite", "A friend fights the kite you flew"),
+    SHAKAL("Wahi Shakal, the same face", "Make a face and the photo with that face comes up"),
     SWARM("Phone swarm", "The crowd joins by QR code and taps"),
     DEBUG("Debug corner", "Frame rate, camera rate and measured delay"),
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,25 +72,31 @@ fun AttractScreen(game: Game) {
             truckBand(0f, 15.dp.toPx(), flip = true); truckBand(size.height - 15.dp.toPx(), 15.dp.toPx())
             nimbuMirchi(Offset(size.width - 92.dp.toPx(), 13.dp.toPx()), 0.8.dp.toPx(), swing.value)
         }
-        Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets(left = 46.dp, right = 46.dp)).padding(top = 112.dp, bottom = 84.dp), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
-            val on = game.flags; val each = Modifier.weight(1f, false).widthIn(max = 230.dp).fillMaxSize()
-            RacePoster(each) { racing = true }
-            if (on[Flag.HASNA]) Poster("Hasna Mana Hai", "First to smile loses", Paints.Rani, 1.3f, clock, each, { game.noLaughing() }) { t -> sillyMask(t) }
-            if (on[Flag.PATANG]) Poster("Patang", "Fight kites with your face", Paints.Cobalt, -0.9f, clock, each, { game.kites() }) { t ->
+        // The wall is longer than the screen, and the poster cut off at the edge says so.
+        LazyRow(Modifier.fillMaxSize().padding(top = 104.dp, bottom = 76.dp), contentPadding = PaddingValues(start = 46.dp, end = 46.dp, top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            val on = game.flags; val each = Modifier.width(188.dp).fillMaxHeight()
+            item { RacePoster(each) { racing = true } }
+            if (on[Flag.KAUNSA]) item { Poster("Kaunsa Muh?", "Find the secret face", Paints.Cobalt, 1.1f, clock, each, { game.guessing() }) { t -> secretFaces(t) } }
+            if (on[Flag.PATANG]) item { Poster("Patang", "Fight kites with your face", Paints.Vermilion, -0.9f, clock, each, { game.kites() }) { t ->
                 sky(t); val meet = sin(t * 0.7f)
                 drawLine(Paints.Ink, Offset(0f, size.height * 0.2f), Offset(size.width, size.height * 0.2f), 3.dp.toPx())
                 for (lane in 0..1) { val k = Offset(size.width * (if (lane == 0) 0.36f + 0.1f * meet else 0.64f - 0.1f * meet), size.height * (0.45f + 0.1f * sin(t * 1.3f + lane * 2.4f))); string(Offset(size.width * lane, size.height), k, t, lane); kite(k, size.height * 0.15f, Paints.lane(lane), sin(t * 1.4f + lane) * 12f, t) }
-            }
-            if (on[Flag.TAALA]) Poster("Taala", "Copy the face, open the lock", Paints.Vermilion, 1f, clock, each, { game.lock() }) { t ->
+            } }
+            if (on[Flag.KATI]) item { Poster("Kati Patang", "Send a kite, a friend cuts it", Paints.Peacock, 1.2f, clock, each, { game.sendKites() }) { t -> looseKite(t) } }
+            if (on[Flag.HASNA]) item { Poster("Hasna Mana Hai", "First to smile loses", Paints.Rani, -1.1f, clock, each, { game.noLaughing() }) { t -> sillyMask(t) } }
+            if (on[Flag.SHAKAL]) item { Poster("Wahi Shakal", "Your photos copy your face", Paints.Cobalt, 0.8f, clock, each, { game.sameFaces() }) { t -> drawRect(Color(0xFF0E5A4E)); studioWall(t) } }
+            if (on[Flag.TAALA]) item { Poster("Taala", "Copy the face, open the lock", Paints.Vermilion, -1f, clock, each, { game.lock() }) { t ->
                 shopShutter(1f); val level = 0.5f + 0.42f * sin(t * 0.9f)
                 translate(size.width / 2, size.height * 0.46f) { scaleBy(size.height / 118f) { padlock(level, 0f, ((level - 0.84f) / 0.06f).coerceIn(0f, 1f)) } }
-            }
+            } }
         }
-        Row(Modifier.align(Alignment.BottomStart).safe().padding(start = 18.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            if (game.flags[Flag.AWAAZ]) PlateButton("Awaaz", color = Paints.Peacock, size = 17.sp, slim = true) { game.talk() }
-            PlateButton("Garage", color = Paints.Cobalt, size = 17.sp, slim = true) { game.go(Screen.GARAGE) }
-            AirplaneChip(Modifier.widthIn(max = 196.dp))
+        Row(Modifier.align(Alignment.BottomStart).safe().padding(start = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (game.flags[Flag.AWAAZ]) PlateButton("Awaaz", color = Paints.Peacock, size = 15.sp, slim = true) { game.talk() }
+            if (game.flags[Flag.CARD]) PlateButton("Ishara Card", color = Paints.Rani, size = 15.sp, slim = true) { game.cards() }
+            if (game.flags[Flag.ROOM]) PlateButton("Bina Taar", color = BRICK, size = 15.sp, slim = true) { game.room() }
+            PlateButton("Garage", color = Paints.Cobalt, size = 15.sp, slim = true) { game.go(Screen.GARAGE) }
         }
+        AirplaneChip(Modifier.align(Alignment.TopStart).safe().widthIn(max = 176.dp))
         if (game.flags[Flag.REAL_GAME]) KhidkiSign(Modifier.align(Alignment.BottomEnd).safe().padding(end = 14.dp)) { game.window() }
         if (racing) Box(Modifier.fillMaxSize().drawBehind { drawRect(Paints.Ink.copy(alpha = 0.72f)) }.clickable(remember { MutableInteractionSource() }, null) { racing = false }, Alignment.Center) {
             Panel(Modifier.clickable(remember { MutableInteractionSource() }, null) { }, pad = 20.dp) {
@@ -106,6 +113,25 @@ fun AttractScreen(game: Game) {
 }
 
 private val WALL = Color(0xFFFF9500)
+private val BRICK = Color(0xFF7A3B12)
+
+/** The pot, and a face trying one thing after another. */
+private fun DrawScope.secretFaces(t: Float) {
+    val tries = listOf("Brows up", "Mouth open", "Left wink", "Cheek puff", "Pout", "Smile"); val i = (t / 1.25f).toInt(); val won = i % tries.size == tries.lastIndex; val u = t % 1.25f / 1.25f
+    sunburst(Offset(size.width / 2, size.height), Paints.Night, lerp(Paints.Night, Paints.Rani, 0.3f), t * 4f)
+    handi(Offset(size.width / 2, size.height * 0.23f), size.height * 0.1f, if (won) u else 0f, sin(t * 1.8f) * 5f)
+    val near = if (won) sin(u * 3.14f) else 0.12f * sin(u * 3.14f)
+    movedFace(Offset(size.width / 2, size.height * (0.78f - 0.1f * near)), size.height * 0.5f, tries[i % tries.size], t)
+}
+
+/** A kite that left one phone and hasn't reached the other. */
+private fun DrawScope.looseKite(t: Float) {
+    sky(t); val w = size.width; val h = size.height; val x = (t * 0.11f) % 1.4f - 0.2f; val at = Offset(w * x, h * (0.48f - 0.16f * sin(x.coerceIn(0f, 1f) * 3.14f)) + sin(t * 2.2f) * h * 0.03f)
+    for (side in 0..1) { val c = Offset(w * (if (side == 0) 0.13f else 0.87f), h * 0.84f); val pw = h * 0.17f; drawRect(Paints.Ink, Offset(c.x - pw / 2, c.y - h * 0.15f), Size(pw, h * 0.3f)); drawRect(Paints.lane(side), Offset(c.x - pw / 2 + 5, c.y - h * 0.15f + 5), Size(pw - 10, h * 0.3f - 10)); drawCircle(Paints.Milk, pw * 0.17f, Offset(c.x, c.y)) }
+    val end = Offset(at.x - w * 0.16f, at.y + h * 0.3f + sin(t * 3f) * 8f)
+    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(at.x, at.y); quadraticTo(at.x - w * 0.02f, at.y + h * 0.2f, end.x, end.y) }, Paints.Ink, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+    kite(at, h * 0.17f, Paints.Rani, sin(t * 1.7f) * 20f + 8f, t, tail = false)
+}
 
 /** The race poster runs a real race between two bots. */
 @Composable

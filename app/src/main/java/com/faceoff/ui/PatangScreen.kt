@@ -148,8 +148,8 @@ private fun Rooftops(game: Game) {
 }
 
 /** Screen height for a kite height: 0 is just over the roofs. */
-private fun DrawScope.high(h: Float) = size.height * (0.72f - 0.5f * h)
-private fun DrawScope.hand(lane: Int) = Offset(if (lane == 0) 30.dp.toPx() + size.width * 0.19f else size.width - 30.dp.toPx() - size.width * 0.19f, size.height * 0.84f)
+internal fun DrawScope.high(h: Float) = size.height * (0.72f - 0.5f * h)
+internal fun DrawScope.hand(lane: Int) = Offset(if (lane == 0) 30.dp.toPx() + size.width * 0.19f else size.width - 30.dp.toPx() - size.width * 0.19f, size.height * 0.84f)
 private fun ease(x: Float) = x.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
 
 internal fun DrawScope.sky(t: Float) {
@@ -162,7 +162,7 @@ internal fun DrawScope.sky(t: Float) {
 }
 
 /** Old-city rooftops: parapets, black water tanks, an aerial. */
-private fun DrawScope.roofs() {
+internal fun DrawScope.roofs() {
     val h = size.height; val w = size.width; val ink = Stroke(3.dp.toPx(), join = StrokeJoin.Round)
     fun block(x0: Float, x1: Float, top: Float, c: Color) { drawRect(c, Offset(x0, top), Size(x1 - x0, h - top)); drawRect(Paints.Ink, Offset(x0, top), Size(x1 - x0, h - top), style = ink); drawRect(lerp(c, Color.White, 0.3f), Offset(x0 + 2, top + 3), Size(x1 - x0 - 4, 5.dp.toPx())) }
     // The street between them
@@ -173,15 +173,15 @@ private fun DrawScope.roofs() {
         stripes(Offset(x0.coerceAtLeast(0f), h * 0.86f + 10.dp.toPx()), Size(x1 - x0, 8.dp.toPx()), Paints.Marigold, Paints.Ink, 9.dp.toPx()) }
 }
 
-/** One crossing at this moment: the wire, both strings, both kites. */
-private fun DrawScope.fight(f: KiteFight, t: Float, art: Art) {
+/** One crossing at this moment: the wire, the strings, the kites. [lanes] has one entry when somebody flies alone. */
+internal fun DrawScope.fight(f: KiteFight, t: Float, art: Art, lanes: List<Int> = listOf(1, 0)) {
     val move = if (f.phase == Phase.SHOW) ease(f.spent / 900f) else 1f
     val wire = f.wireBefore + (f.wire - f.wireBefore) * move; val y = high(wire)
     val hot = f.phase == Phase.PECH
     val together = when (f.phase) { Phase.SHOW -> 0f; Phase.PECH -> ease(f.spent / 900f); Phase.AFTER -> 1f - ease((f.spent - 900) / 1200f); Phase.DONE -> 0f }
     val size0 = size.height * 0.085f
     wire(y, hot, t)
-    for (lane in listOf(1, 0)) {
+    for (lane in lanes) {
         val side = if (lane == 0) -1 else 1
         val home = Offset(size.width * (0.5f + side * (0.15f - 0.2f * together)) + sin(t * 1.1f + lane) * 7f, high(f.height[lane]))
         val burnt = f.phase == Phase.AFTER && f.shocked[lane]
@@ -194,8 +194,8 @@ private fun DrawScope.fight(f: KiteFight, t: Float, art: Art) {
         else { val at = Offset(home.x, y + a * a * size.height * 0.26f); kite(at, size0, lerp(Paints.lane(lane), Paints.Ink, 0.72f), a * 210f, t)
             if (f.spent < 700) bolt(Offset(home.x, y), size0 * 1.9f * (1f - f.spent / 900f), t) }
     }
-    if (hot && together > 0.9f) bolt(Offset(size.width / 2, high((f.height[0] + f.height[1]) / 2) + size0 * 2.1f), size0 * 0.34f, t)      // the strings rubbing
-    if (f.phase == Phase.AFTER && f.winner != null && f.spent < 1500) with(art) { val at = Offset(size.width / 2, size.height * 0.6f); sign("+1", at.x + (if (f.winner == 0) -1 else 1) * size.width * 0.17f, at.y - f.spent * 0.05f, size.height * 0.13f, Paints.lane(f.winner!!)) }
+    if (lanes.size == 2 && hot && together > 0.9f) bolt(Offset(size.width / 2, high((f.height[0] + f.height[1]) / 2) + size0 * 2.1f), size0 * 0.34f, t)      // the strings rubbing
+    if (lanes.size == 2 && f.phase == Phase.AFTER && f.winner != null && f.spent < 1500) with(art) { val at = Offset(size.width / 2, size.height * 0.6f); sign("+1", at.x + (if (f.winner == 0) -1 else 1) * size.width * 0.17f, at.y - f.spent * 0.05f, size.height * 0.13f, Paints.lane(f.winner!!)) }
 }
 
 private fun DrawScope.wire(y: Float, hot: Boolean, t: Float) {
@@ -240,7 +240,7 @@ internal fun DrawScope.kite(at: Offset, r: Float, color: Color, turn: Float, t: 
 }
 
 /** Stands in for a mask when nobody's face is flying: the phone itself, or a finger. */
-private fun DrawScope.robot(into: Rect, color: Color, bot: Boolean, t: Float) {
+internal fun DrawScope.robot(into: Rect, color: Color, bot: Boolean, t: Float) {
     val u = into.height / 100f; val c = Offset(into.center.x, into.center.y + 8 * u); val w = 40 * u; val h = 64 * u; val r = androidx.compose.ui.geometry.CornerRadius(8 * u)
     drawRoundRect(color, Offset(c.x - w / 2, c.y - h / 2), Size(w, h), r); drawRoundRect(Paints.Ink, Offset(c.x - w / 2, c.y - h / 2), Size(w, h), r, style = Stroke(3 * u))
     drawRoundRect(Paints.Milk, Offset(c.x - w * 0.38f, c.y - h * 0.38f), Size(w * 0.76f, h * 0.68f), androidx.compose.ui.geometry.CornerRadius(3 * u))

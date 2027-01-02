@@ -1,6 +1,7 @@
 package com.faceoff
 
 import android.app.Application
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -45,11 +46,19 @@ class MainActivity : ComponentActivity() {
             layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         fastestDisplay()
+        if (savedInstanceState == null) arrived(intent)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars()); systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         val art = Art(this)
         setContent { CompositionLocalProvider(LocalArt provides art) { Root(game) } }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); arrived(intent) }
+
+    /** A card or a kite opened from another app, as a faceoff: address. */
+    private fun arrived(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) intent.dataString?.takeIf { it.length < 4000 }?.let(game::arrive)
     }
 
     /** Ask for the highest refresh rate this screen has at its current resolution. */
@@ -95,6 +104,11 @@ private fun Root(game: Game) {
             Screen.HASNA -> HasnaScreen(game)
             Screen.PATANG -> PatangScreen(game)
             Screen.KHIDKI -> KhidkiScreen(game)
+            Screen.KAUNSA -> KaunsaScreen(game)
+            Screen.CARD -> CardScreen(game)
+            Screen.ROOM -> RoomScreen(game)
+            Screen.KATI -> KatiScreen(game)
+            Screen.SHAKAL -> ShakalScreen(game)
         }
         Canvas(Modifier.fillMaxSize()) { if (shutter.value > 0f) rollShutter(shutter.value) }
     }

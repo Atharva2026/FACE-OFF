@@ -31,7 +31,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { ATTRACT, TEACH, RACE, REWIND, TUNE, RESULTS, ROAR, GARAGE, TALK, LOCK, HASNA, PATANG, KHIDKI }
+enum class Screen { ATTRACT, TEACH, RACE, REWIND, TUNE, RESULTS, ROAR, GARAGE, TALK, LOCK, HASNA, PATANG, KHIDKI, KAUNSA, CARD, ROOM, KATI, SHAKAL }
 enum class Mode { FACES, SOLO, TOUCH }
 val VEHICLES = listOf("Rickshaw", "Scooter")
 
@@ -63,7 +63,8 @@ class Round(val log: RaceLog, val rematch: Boolean, val kinds: List<InputKind>, 
 }
 
 /** Everything the screens show. State changes on the main thread; camera samples arrive on their own. */
-class Game(private val context: Context) {
+class Game(val app: Context) {
+    private val context get() = app
     private val scope: CoroutineScope = MainScope()
     val flags = Flags(context)
     val sound = Sound(context)
@@ -86,7 +87,15 @@ class Game(private val context: Context) {
     val taala = Taala(this)
     val hasna = Hasna(this)
     val patang = Patang(this)
-    val khidki = Khidki(this, context)
+    val khidki = Khidki(this, app)
+    val kaunsa = Kaunsa(this)
+    val card = Card(this, app)
+    val room = Room(this, app)
+    val kati = Kati(this, app)
+    val shakal = Shakal(this, app)
+
+    /** A movement from somebody's card. It stands in for this phone's own until it is put away. */
+    var borrowed by mutableStateOf<MoveCard?>(null); private set
 
     /** Where the lesson leads: a race, or Awaaz. */
     var after by mutableStateOf(Screen.RACE); private set
@@ -111,8 +120,12 @@ class Game(private val context: Context) {
         if (screen == Screen.HASNA) hasna.clear()
         if (screen == Screen.PATANG) patang.clear()
         if (screen == Screen.KHIDKI) khidki.close()
+        if (screen == Screen.KAUNSA) kaunsa.clear()
+        if (screen == Screen.ROOM) room.close()
+        if (screen == Screen.KATI) kati.clear()
+        if (screen == Screen.SHAKAL) shakal.close()
         if (screen == Screen.RACE && to != Screen.RACE) { session?.pause(now()); session = null }
-        if (to == Screen.ATTRACT || to == Screen.RESULTS || to == Screen.GARAGE || to == Screen.ROAR) tracker.stop()   // keeps the phone cool
+        if (to == Screen.ATTRACT || to == Screen.RESULTS || to == Screen.GARAGE || to == Screen.ROAR || to == Screen.CARD || to == Screen.KATI) tracker.stop()   // keeps the phone cool
         sound.hush(); sound.play(Fx.SHUTTER, 0.7f)
         screen = to
     }
@@ -136,6 +149,7 @@ class Game(private val context: Context) {
     /** Seat 0 as it was last taught and tuned. False when nothing has been taught on this phone yet. */
     fun recall(): Boolean {
         players[0].reset()
+        borrowed?.let { c -> players[0].run { movement = c.name; model = c.model; settings = c.settings }; return true }
         if (!flags[Flag.LEARN]) return true
         val (name, model) = gestures.load(0) ?: return false
         players[0].run { movement = name; this.model = model; settings = gestures.settings(0) }
@@ -143,10 +157,28 @@ class Game(private val context: Context) {
     }
 
     fun talk() { alone(); awaaz.open(recall()); go(Screen.TALK) }
-    fun teachToTalk() { alone(); after = Screen.TALK; teach.reset(); go(Screen.TEACH) }
+    fun teachToTalk() { alone(); borrowed = null; after = Screen.TALK; teach.reset(); go(Screen.TEACH) }
     fun lock() { alone(); taala.clear(); go(Screen.LOCK) }
     fun noLaughing() { seat(Mode.FACES); hasna.open(); go(Screen.HASNA) }
     fun kites() { seat(Mode.FACES); patang.clear(); go(Screen.PATANG) }
+
+    fun guessing() { seat(Mode.FACES); kaunsa.clear(); go(Screen.KAUNSA) }
+    fun cards() { card.open(); go(Screen.CARD) }
+    fun room() { alone(); room.open(recall()); go(Screen.ROOM) }
+    fun sendKites() { seat(Mode.SOLO); kati.clear(); go(Screen.KATI) }
+    fun sameFaces() { alone(); shakal.open(); go(Screen.SHAKAL) }
+
+    /** Somebody else's movement, ready at once on the talking board. */
+    fun borrow(c: MoveCard) { borrowed = c; talk() }
+    fun fitted(m: GestureLearner) { borrowed = borrowed?.let { MoveCard(it.name, it.owner, m, it.settings) } }
+    /** Whether keeping the card would write over a movement taught here. */
+    val hasOwn: Boolean get() = gestures.has(listOf(0))
+    fun keepCard() { val c = borrowed ?: return; gestures.save(0, c.name, c.model); gestures.tune(0, c.settings); borrowed = null; sound.play(Fx.BELL) }
+    fun returnCard() { borrowed = null; awaaz.open(recall()) }
+    fun meet(f: Flight) { seat(Mode.SOLO); go(Screen.KATI); kati.meet(f) }
+
+    /** A faceoff: address from another app. Nothing it carries is used before somebody says yes. */
+    fun arrive(text: String) { cards(); card.offer(text) }
 
     /** The window that plays other games. It can use the movement taught in the race too. */
     fun window() { alone(); recall(); go(Screen.KHIDKI) }
@@ -163,7 +195,9 @@ class Game(private val context: Context) {
             Screen.LOCK -> if (!taala.skip()) go(Screen.ATTRACT)
             Screen.HASNA -> if (!hasna.skip()) go(Screen.ATTRACT)
             Screen.PATANG -> if (!patang.skip()) go(Screen.ATTRACT)
-            Screen.ROAR, Screen.GARAGE, Screen.TALK, Screen.KHIDKI -> go(Screen.ATTRACT)
+            Screen.KAUNSA -> if (!kaunsa.skip()) go(Screen.ATTRACT)
+            Screen.KATI -> if (!kati.skip()) go(Screen.ATTRACT)
+            Screen.ROAR, Screen.GARAGE, Screen.TALK, Screen.KHIDKI, Screen.CARD, Screen.ROOM, Screen.SHAKAL -> go(Screen.ATTRACT)
         }
     }
 
@@ -179,8 +213,8 @@ class Game(private val context: Context) {
             val v = p.read(frame.captureMs, face.shapes, flags[Flag.LEARN])
             teach.frame(lane, frame.captureMs, face.shapes)
             race?.face(lane, frame.captureMs, v)
-            hasna.face(lane, frame.captureMs, face); patang.face(lane, frame.captureMs, face.shapes)
-            if (lane == 0) { awaaz.face(frame.captureMs, v); taala.face(frame.captureMs, face) }
+            hasna.face(lane, frame.captureMs, face); kaunsa.face(lane, face.shapes); patang.face(lane, frame.captureMs, face.shapes)
+            if (lane == 0) { awaaz.face(frame.captureMs, v); taala.face(frame.captureMs, face); awaaz.shapes(face.shapes); room.face(frame.captureMs, v); kati.face(frame.captureMs, face.shapes); shakal.face(face.shapes) }
         }
     }
 
