@@ -23,7 +23,7 @@ import com.faceoff.core.Want
 import com.faceoff.core.touchesFor
 
 /**
- * The finger of Khidki. It swipes, taps and holds joysticks in the game that is open, and keeps the floating window on top of it.
+ * The finger of Khidki. It swipes, scrolls, taps and holds joysticks in the app that is open, presses Back, Home and Recents, and keeps the floating window on top.
  * It reads nothing from the screen. Its class name must not change: Android would forget that it was switched on.
  */
 class TapService : AccessibilityService() {
@@ -45,6 +45,11 @@ class TapService : AccessibilityService() {
     fun perform(act: Act) = main.post {
         // A tap of its own would make Android let go of the joysticks, so buttons join the touch that is already going on.
         if (act.button > 0) { pressedTill[act.button] = SystemClock.uptimeMillis() + PRESS_MS; return@post }
+        if (act.key) {
+            val done = performGlobalAction(when (act) { Act.BACK -> GLOBAL_ACTION_BACK; Act.HOME -> GLOBAL_ACTION_HOME; else -> GLOBAL_ACTION_RECENTS })
+            if (!done) diary.note("Khidki", "Android refused $act")
+            return@post
+        }
         val (w, h) = screen()
         val gesture = GestureDescription.Builder()
         val touches = touchesFor(act, w, h, marker?.spot, window?.area)

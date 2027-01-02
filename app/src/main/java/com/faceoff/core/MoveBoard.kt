@@ -35,6 +35,9 @@ enum class BodyMove(val say: String, val short: String) {
     TAUGHT("Do your own movement", "My move"), SHOUT("Shout", "Shout"),
 }
 
+/** True when raising the eyebrows alone is enough to set off this taught movement. */
+fun GestureLearner.sameAsBrows(): Boolean { val rest = FloatArray(52) { 0.05f }; val up = rest.copyOf().also { for (i in 3..5) it[i] += 0.45f }; return value(up) - value(rest) > 0.4f }
+
 /** How much of a full movement it takes. */
 enum class Firm(val label: String, val on: Float) { EASY("Easy", 0.45f), NORMAL("Normal", 0.6f), FIRM("Firm", 0.8f) }
 

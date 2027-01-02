@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -41,6 +42,7 @@ import com.faceoff.core.BodyMove
 import com.faceoff.core.Controls
 import com.faceoff.core.Firm
 import com.faceoff.core.Side
+import com.faceoff.core.sameAsBrows
 import com.faceoff.extras.KhidkiService
 import com.faceoff.extras.TapService
 import com.faceoff.game.Game
@@ -50,7 +52,7 @@ import com.faceoff.game.Screen
 /** Practise the moves here, choose what they do, then open the window over another game. */
 @Composable
 fun KhidkiScreen(game: Game) {
-    PermissionGate(Manifest.permission.CAMERA, "Turn on the camera", "Khidki watches your head, face and hands, and plays your game with them. No picture is saved, shown or sent anywhere.",
+    PermissionGate(Manifest.permission.CAMERA, "Turn on the camera", "Khidki watches your head, face and hands, and plays your game or scrolls your phone with them. No picture is saved, shown or sent anywhere.",
         "Use the camera", "Back", { game.go(Screen.ATTRACT) }) { Workshop(game) }
 }
 
@@ -59,14 +61,14 @@ private fun Workshop(game: Game) {
     val k = game.khidki; val owner = LocalLifecycleOwner.current; val masks = remember { MaskPainter() }
     var frame by remember { mutableLongStateOf(0L) }
     var line by remember { mutableStateOf("") }; var problem by remember { mutableStateOf<String?>(null) }
-    val floating = KhidkiService.running; val sticks = k.controls.sticks; val taps = !sticks && k.controls.map.values.none { it in listOf(Act.LEFT, Act.RIGHT, Act.UP, Act.DOWN) }
+    val floating = KhidkiService.running; val sticks = k.controls.sticks; val phone = k.controls.phone; val taps = !sticks && !phone && k.controls.map.values.none { it in listOf(Act.LEFT, Act.RIGHT, Act.UP, Act.DOWN) }
     // The floating window gives the camera back only once it is down.
     LaunchedEffect(floating, sticks) { if (!floating) { k.open(); game.tracker.start(owner, 1, sticks) } }
     LaunchedEffect(Unit) {
         while (true) withFrameNanos {
             frame = it; problem = game.tracker.error
             line = when {
-                KhidkiService.running -> "The window is open. Go to your game and play there"
+                KhidkiService.running -> if (k.controls.phone) "The window is open. Go to any app and try it there" else "The window is open. Go to your game and play there"
                 k.controls.sticks && k.lastActAt > 0 && SystemClock.elapsedRealtime() - k.lastActAt < 1400 -> k.lastAct.label + "!"
                 k.controls.sticks -> k.handWords(SystemClock.elapsedRealtime()).ifEmpty { if (Side.entries.all { k.hold(it) != null }) "Both sticks held" else "One stick held" }
                 k.phase == Khidki.Phase.NO_FACE -> "Come into view"
@@ -90,16 +92,18 @@ private fun Workshop(game: Game) {
                 Panel(Modifier.padding(top = 8.dp).fillMaxWidth(), band = null, pad = 8.dp) { Txt(problem ?: line, Modifier.fillMaxWidth(), bold = true, size = 17.sp, align = TextAlign.Center) }
             }
             Column(Modifier.weight(0.64f).fillMaxHeight()) {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Kind("Swipe", "Subway Surfers", !sticks && !taps) { k.controls = Controls.SWIPES.copy(firm = k.controls.firm) }
-                    Kind("One tap", "Dino", taps) { k.controls = Controls.ONE_TAP.copy(firm = k.controls.firm) }
-                    Kind("Joysticks", "Mini Militia", sticks) { k.controls = Controls.STICKS.copy(firm = k.controls.firm) }
-                    Spacer(Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 4.dp, bottom = 5.dp), Arrangement.spacedBy(8.dp)) {
+                        Kind("Swipe", "Subway Surfers", !sticks && !taps && !phone) { k.controls = Controls.SWIPES.copy(firm = k.controls.firm) }
+                        Kind("One tap", "Dino", taps) { k.controls = Controls.ONE_TAP.copy(firm = k.controls.firm) }
+                        Kind("Joysticks", "Mini Militia", sticks) { k.controls = Controls.STICKS.copy(firm = k.controls.firm) }
+                        Kind("Phone", "Any app", phone) { k.controls = Controls.phone(game.gestures.load(0)?.second?.sameAsBrows() == false).copy(firm = k.controls.firm) }
+                    }
                     PlateButton("Done", size = 18.sp, slim = true) { game.go(Screen.ATTRACT) }
                 }
                 Panel(Modifier.padding(top = 10.dp).weight(1f).fillMaxWidth(), band = null, pad = 10.dp) { Moves(game) { frame } }
                 Row(Modifier.padding(top = 10.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    val hint = if (sticks) "In the game, drag the rings onto its sticks, then tap the window. Offline games only." else "Use it with offline games. Online games may not allow it."
+                    val hint = if (phone) "Open any app and tilt your head to scroll. Some apps, like banking ones, may block it." else if (sticks) "In the game, drag the rings onto its sticks, then tap the window. Offline games only." else "Use it with offline games. Online games may not allow it."
                     if (problem != null) { Spacer(Modifier.weight(1f)); PlateButton("Try again", size = 20.sp) { game.tracker.stop(); game.tracker.start(owner, 1, sticks) } } else NextStep(k, hint)
                 }
             }
@@ -111,7 +115,7 @@ private fun Workshop(game: Game) {
 private fun Kind(title: String, detail: String, on: Boolean, pick: () -> Unit) {
     Column(Modifier.clickable(role = Role.RadioButton, onClick = pick).drawBehind {
         drawRect(Paints.Ink, Offset(3.dp.toPx(), 4.dp.toPx()), size); drawRect(if (on) Paints.Marigold else Paints.Milk); drawRect(Paints.Ink, style = androidx.compose.ui.graphics.drawscope.Stroke((if (on) 3.5f else 2f).dp.toPx()))
-    }.padding(horizontal = 14.dp, vertical = 6.dp).semantics { contentDescription = if (on) "$title, chosen" else title }) { Txt(title, bold = true, size = 17.sp); Txt(detail, size = 14.sp) }
+    }.padding(horizontal = 10.dp, vertical = 6.dp).semantics { contentDescription = if (on) "$title, chosen" else title }) { Txt(title, bold = true, size = 17.sp); Txt(detail, size = 14.sp) }
 }
 
 /** Every move with what it does. The bar behind each one fills as the player does it. */
@@ -126,6 +130,7 @@ private fun Moves(game: Game, frame: () -> Long) {
             Txt("Close a fist to grab a stick. Move it to push. Open your hand to let go.", bold = true, size = 17.sp)
             Txt("In most shooting games the left stick moves and the right one aims and shoots.", size = 15.sp)
         }
+        if (c.phone) Txt("Each tilt scrolls once. Come back to the middle, then tilt again.", bold = true, size = 17.sp)
         for (m in (if (c.sticks) emptyList() else steer) + BodyMove.BROWS + BodyMove.MOUTH + BodyMove.SHOUT + extra.filter { more || (c.map[it] ?: Act.NONE) != Act.NONE }) key(m) {
             val act = c.map[m] ?: Act.NONE; val say = if (m == BodyMove.TAUGHT) "Your own move: $taught" else m.say
             val next = { k.controls = k.controls.set(m, c.acts[(c.acts.indexOf(act) + 1) % c.acts.size]) }

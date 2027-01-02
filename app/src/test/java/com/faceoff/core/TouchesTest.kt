@@ -29,8 +29,8 @@ class TouchesTest {
         for (t in touchesFor(a, w, h, null, box)) { for (x in listOf(t.x0, t.x1)) assertTrue("$a x $x of $w", x in w * 0.05f..w * 0.95f); for (y in listOf(t.y0, t.y1)) assertTrue("$a y $y of $h", y in h * 0.05f..h * 0.95f) }
     }
 
-    /** A new gesture cancels one that is still going. */
-    @Test fun aGestureEndsBeforeTheNextCanStart() { for (a in Act.entries) for (t in touchesFor(a, 1080f, 2400f, null, null)) assertTrue("$a", t.startMs + t.ms <= MoveBoard.GAP_MS - 20) }
+    /** A new gesture cancels one that is still going. Phone mode has its own gap, in PhoneModeTest. */
+    @Test fun aGestureEndsBeforeTheNextCanStart() { for (a in Controls.SWIPES.acts) for (t in touchesFor(a, 1080f, 2400f, null, null)) assertTrue("$a", t.startMs + t.ms <= MoveBoard.GAP_MS - 20) }
 
     @Test fun tapsLandOnTheMarker() {
         touchesFor(Act.TAP, 1080f, 2400f, 300f to 900f, null).single().run { assertEquals(300f, x0, 0f); assertEquals(900f, y1, 0f) }

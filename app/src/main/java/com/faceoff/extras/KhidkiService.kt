@@ -110,7 +110,7 @@ class KhidkiService : LifecycleService() {
         nm.createNotificationChannel(NotificationChannel("real", "Khidki", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 1, Intent(this, KhidkiService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "real").setSmallIcon(R.drawable.ic_brow).setOngoing(true)
-            .setContentTitle("FaceOff is playing with your face").setContentText("The camera is on while the window is open. No video is saved.")
+            .setContentTitle("FaceOff is following your face").setContentText("The camera is on while the window is open. No video is saved.")
             .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
     }
 

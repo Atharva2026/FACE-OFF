@@ -53,7 +53,7 @@ private fun DrawScope.shutter(hinge: Float, hole: Rect, inward: Float, open: Flo
     drawPath(leaf, Paints.Ink, style = ink)
 }
 
-/** An arrow for a swipe, rings for a tap, and a disc with one, two or three dots for a button. */
+/** An arrow for a swipe, a double arrowhead for a scroll, rings for a tap, a dotted disc for a button, and the signs people know for Back, Home and recent apps. */
 fun DrawScope.arrow(act: Act, at: Offset, r: Float, color: Color, outline: Float) {
     if (act == Act.NONE) return
     if (act == Act.TAP || act == Act.DOUBLE) {
@@ -63,6 +63,18 @@ fun DrawScope.arrow(act: Act, at: Offset, r: Float, color: Color, outline: Float
     if (act.button > 0) {
         drawCircle(Paints.Ink, r + outline, at); drawCircle(color, r, at)
         for (i in 0 until act.button) { val x = (i - (act.button - 1) / 2f) * r * 0.55f; drawCircle(Paints.Milk, r * 0.2f, at + Offset(x, 0f)) }
+        return
+    }
+    if (act.phone) {
+        fun shape(vararg p: Pair<Float, Float>) = Path().apply { p.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(at.x + x * r, at.y + y * r) else lineTo(at.x + x * r, at.y + y * r) }; close() }
+        val d = if (act == Act.SCROLL_UP) -1f else 1f
+        val parts = when (act) {
+            Act.BACK -> listOf(shape(-0.9f to 0f, 0.65f to -0.9f, 0.65f to 0.9f))
+            Act.HOME -> listOf(shape(0f to -0.95f, 1f to -0.05f, 0.68f to -0.05f, 0.68f to 0.85f, -0.68f to 0.85f, -0.68f to -0.05f, -1f to -0.05f))
+            Act.RECENTS -> listOf(shape(-0.3f to -0.9f, 0.9f to -0.9f, 0.9f to 0.3f, -0.3f to 0.3f), shape(-0.9f to -0.3f, 0.3f to -0.3f, 0.3f to 0.9f, -0.9f to 0.9f))
+            else -> listOf(-0.9f, 0f).map { y -> shape(-0.9f to y * d, 0.9f to y * d, 0f to (y + 0.9f) * d) }
+        }
+        for (p in parts) { drawPath(p, Paints.Ink, style = Stroke(outline * 2, join = StrokeJoin.Round)); drawPath(p, color) }
         return
     }
     val turn = when (act) { Act.LEFT -> 180f; Act.UP -> -90f; Act.DOWN -> 90f; else -> 0f }

@@ -123,7 +123,7 @@ The page loads MediaPipe's code from the jsDelivr CDN, so it needs internet. The
 
 ## Khidki: play other games with your face
 
-Khidki means window. It floats over another game and turns your moves into swipes, taps or held joysticks. Open shutters mean the camera is on. Tap the window to shut it, which turns the camera off.
+Khidki means window. It floats over another game and turns your moves into swipes, taps or held joysticks. In Phone mode it scrolls other apps too. Open shutters mean the camera is on. Tap the window to shut it, which turns the camera off.
 
 | Move | Swipe games | One-tap games |
 |---|---|---|
@@ -155,6 +155,23 @@ Stand the phone up so that the camera sees both hands. The middle of a stick is 
 Android drops an app's touches as soon as a real finger lands, so you can't mix your thumbs with Khidki. If that happens, open both hands and close them again. A hand that leaves the picture lets go by itself.
 
 This joins many short touches into one long one, which Android allows. Some phones or games may not accept it. Miniclip, which makes Mini Militia, forbids unauthorised third-party software, so stay away from online matches.
+
+### Phone mode: scroll without touching
+
+Choose **Phone** to use Khidki outside games, such as reading or browsing.
+
+| Move | On the phone |
+|---|---|
+| Tilt your head right | Scrolls down |
+| Tilt your head left | Scrolls up |
+| Raise your eyebrows | Back |
+| Your own taught movement, or pushing your lips out | Home |
+
+It uses your own movement for Home only when raising your eyebrows doesn't set it off too. Each tilt scrolls once. You can also set any move to recent apps, swipes or taps. Nothing taps until you choose it, so a stray face can't press a button. Some apps, such as banking ones, may block it. It can't pick items from a menu, because FaceOff doesn't read your screen.
+
+Android's own Camera Switches does similar things, so don't call this a first either. Phone mode has passed its automatic tests but hasn't run on a phone yet.
+
+### What to know first
 
 Google's Project Gameface already moves a pointer on Android with the face, so don't call this a first.
 
@@ -196,7 +213,7 @@ The one it was tested with is `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm` (
 | Infrared | Bina Taar sends remote control codes |
 | Nearby devices (Bluetooth) | Bina Taar acts as a keyboard for a laptop |
 | Notifications, camera and microphone service | Keeps Khidki running while another game is open |
-| Accessibility (you switch it on yourself) | Lets Khidki swipe, tap and hold joysticks in another game. It reads nothing from the screen |
+| Accessibility (you switch it on yourself) | Lets Khidki swipe, scroll, tap and hold joysticks in another app, and go Back, Home or to recent apps. It reads nothing from the screen |
 
 MediaPipe's usage-reporting services are removed in the manifest.
 

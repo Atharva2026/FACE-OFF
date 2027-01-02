@@ -91,7 +91,7 @@ class Khidki(private val game: Game, context: Context) {
     private fun act(move: BodyMove, at: Long) {
         val a = controls.map[move] ?: return
         // Android drops a gesture when the next one starts, so a shout and a tilt together must not send two.
-        if (a == Act.NONE || now() - lastActAt < MoveBoard.GAP_MS) return
+        if (a == Act.NONE || now() - lastActAt < kept.gapMs) return
         lastMove = move; lastAct = a; lastActAt = now()
         val out = send ?: return
         out(a)
