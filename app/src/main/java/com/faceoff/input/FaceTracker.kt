@@ -61,6 +61,7 @@ class FaceTracker(private val context: Context) {
     @Volatile private var failures = 0
     @Volatile private var seats = Seats(2)
     @Volatile private var seatCount = 2
+    @Volatile private var aspect = 4f / 3f
     private var lastFrameAt = 0L
     private var lastHere = emptyList<Boolean>()
 
@@ -154,7 +155,9 @@ class FaceTracker(private val context: Context) {
             if (stamp <= lastStamp) return                                          // MediaPipe needs rising timestamps
             lastStamp = stamp
             sentAt[(stamp % sentAt.size).toInt()] = SystemClock.elapsedRealtimeNanos()
-            try { model.detectAsync(BitmapImageBuilder(it.toBitmap()).build(), stamp) }
+            val picture = it.toBitmap()
+            aspect = picture.width.toFloat() / picture.height                       // 4:3 on its side, 3:4 held upright
+            try { model.detectAsync(BitmapImageBuilder(picture).build(), stamp) }
             catch (e: RuntimeException) { Log.w(TAG, "detect", e); failures++ }
         }
     }
@@ -188,7 +191,7 @@ class FaceTracker(private val context: Context) {
             val pts = FloatArray(lm.size * 2)
             for (i in lm.indices) { pts[i * 2] = 1f - lm[i].x(); pts[i * 2 + 1] = lm[i].y() }
             val s = shapes[f]
-            SeatFace(FloatArray(SIGNALS) { k -> if (k < s.size) s[k].score() else 0f }, pts, 4f / 3f)
+            SeatFace(FloatArray(SIGNALS) { k -> if (k < s.size) s[k].score() else 0f }, pts, aspect)
         })
         val s = stats
         fun mix(old: Float, new: Float) = if (old == 0f) new else old + (new - old) * 0.1f
