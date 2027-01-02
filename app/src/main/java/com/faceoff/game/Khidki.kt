@@ -9,19 +9,25 @@ import com.faceoff.core.Act
 import com.faceoff.core.BodyMove
 import com.faceoff.core.Controls
 import com.faceoff.core.MoveBoard
+import com.faceoff.core.MoveCard
+import com.faceoff.core.Setup
+import com.faceoff.core.Shelf
 import com.faceoff.core.Side
+import com.faceoff.core.Spot
 import com.faceoff.core.Sticks
 import com.faceoff.core.poseOf
+import com.faceoff.extras.KhidkiService
 import com.faceoff.input.FaceFrame
 import com.faceoff.input.HandFrame
 import com.faceoff.input.SeatFace
+import com.faceoff.voice.Fx
 
 /**
  * Khidki, the window: body moves become swipes and taps, and two fists hold the joysticks of a game that has them. The practice screen and the floating window both run this same
  * code, so what works in practice works in the game. Frames arrive on the camera's thread, shouts on the microphone's and
  * taps on the main one, so everything that changes the state takes turns.
  */
-class Khidki(private val game: Game, context: Context) {
+class Khidki(private val game: Game, private val context: Context) {
     enum class Phase { CLOSED, LEARNING, WATCHING, NO_FACE, TROUBLE }
 
     private val prefs = context.getSharedPreferences("khidki", Context.MODE_PRIVATE)
@@ -29,6 +35,64 @@ class Khidki(private val game: Game, context: Context) {
     var controls: Controls
         get() = kept
         @Synchronized set(c) { kept = c; sticks.reach = Sticks.reachOf(c.firm); prefs.edit().putString("controls", c.encode()).apply(); board = boardFor(c, board) }
+
+    // ---- saved setups ----
+
+    var setups by mutableStateOf(Shelf.load(prefs.getString("setups", null))); private set
+    private var chosen by mutableStateOf(prefs.getString("setup", null))
+    /** The setup in use. Whatever is changed or dragged meanwhile belongs to it. */
+    val current: Setup? get() = setups.firstOrNull { it.name == chosen }
+    /** The list is open, and the one on it that is being shown to a friend. */
+    var shelf by mutableStateOf(false); private set
+    var showing by mutableStateOf<Setup?>(null); private set
+    var note by mutableStateOf<String?>(null); private set
+
+    private fun live(name: String, movement: MoveCard?) = Setup(name, kept,
+        Setup.PLACES.filter { prefs.contains("$it.x") && prefs.contains("$it.y") }.associateWith { Spot(prefs.getFloat("$it.x", 0f), prefs.getFloat("$it.y", 0f)) },
+        Side.entries.filter { prefs.contains("stick.$it.size") }.associateWith { prefs.getFloat("stick.$it.size", 0f).toInt() }.filterValues { it in Setup.STICK_SIZES }, movement)
+    private fun keep(l: List<Setup>) { setups = l; prefs.edit().putString("setups", Shelf.save(l)).apply() }
+    private fun choose(name: String?) { chosen = name; prefs.edit().putString("setup", name).apply() }
+    /** Markers are dragged over other apps, so their places are only collected when somebody asks for the setup. */
+    private fun stow() { val c = current ?: return; keep(setups.map { if (it === c) live(c.name, c.movement) else it }) }
+
+    /** A friend's setup brings the movement it was made with. Any other uses the one taught here. */
+    fun wear() { game.recall(); current?.takeIf { it.needsMovement }?.movement?.let { c -> game.players[0].run { movement = c.name; model = c.model; settings = c.settings } } }
+
+    fun shelf(open: Boolean) { stow(); note = null; showing = null; shelf = open }
+    /** One of the ready-made kinds. It starts fresh, so a saved setup is never written over by it. */
+    fun preset(c: Controls) { stow(); choose(null); wear(); controls = c }
+
+    fun use(s: Setup) {
+        if (s.name != chosen) {
+            stow()
+            // Markers of the last setup may still be floating. They must not save their places into this one.
+            KhidkiService.stop(context)
+            prefs.edit().apply {
+                for (k in Setup.PLACES) { val p = s.places[k]; if (p == null) { remove("$k.x"); remove("$k.y") } else { putFloat("$k.x", p.x); putFloat("$k.y", p.y) } }
+                for (side in Side.entries) s.sizes[side].let { if (it == null) remove("stick.$side.size") else putFloat("stick.$side.size", it.toFloat()) }
+            }.apply()
+            choose(s.name); wear(); controls = s.controls
+        }
+        shelf = false; showing = null; game.sound.play(Fx.BELL, 0.7f)
+    }
+
+    /** Keeps what is set now under a new name. */
+    fun save(name: String): Boolean {
+        stow()
+        if (Shelf.full(setups)) { note = FULL; game.sound.play(Fx.TIN, 0.6f); return false }
+        keep(Shelf.add(setups, live(name, current?.movement))); choose(setups.last().name)
+        note = "Saved as ${setups.last().name}. What you change from now on is kept in it"; game.sound.play(Fx.BELL, 0.7f); return true
+    }
+    fun remove(s: Setup) { val mine = s.name == chosen; keep(setups.filter { it.name != s.name }); if (mine) { choose(null); wear(); controls = kept }; note = "${s.name} is gone" }
+
+    /** What goes on the code: with the movement, when a move taught here is part of it. */
+    fun show(s: Setup?) {
+        if (s == null) { showing = null; return }
+        stow(); val now = setups.firstOrNull { it.name == s.name } ?: return
+        showing = if (now.needsMovement && now.movement == null) now.copy(movement = game.card.saved()) else now
+    }
+    /** From a friend, after a yes. */
+    fun take(s: Setup): Boolean { stow(); if (Shelf.full(setups)) return false; keep(Shelf.add(setups, s)); use(setups.last()); return true }
 
     @Volatile var board = boardFor(kept, null); private set
     @Volatile var phase = Phase.CLOSED; private set
@@ -99,5 +163,8 @@ class Khidki(private val game: Game, context: Context) {
     }
 
     private fun now() = SystemClock.elapsedRealtime()
-    private companion object { const val BROKE_MS = 3500L; val NOTHING = FloatArray(52) }
+    companion object {
+        private const val BROKE_MS = 3500L; private val NOTHING = FloatArray(52)
+        const val FULL = "Eight setups is the most. Delete one first"
+    }
 }

@@ -80,7 +80,7 @@ class Kati(private val game: Game, context: Context) {
     fun read(text: String?): Boolean {
         if (text == null) { trouble = "No code in that picture"; return false }
         return try { meet(Flight.read(text)); true } catch (e: BadParcel) {
-            trouble = if (e.why == BadParcel.Why.OTHER_KIND) "That is an Ishara Card. Scan it from Ishara Card" else Card.words(e); false
+            trouble = if (e.why == BadParcel.Why.OTHER_KIND) "That is not a kite. Scan it from Ishara Card" else Card.words(e); false
         }
     }
 

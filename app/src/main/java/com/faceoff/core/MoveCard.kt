@@ -8,18 +8,19 @@ import kotlin.math.roundToInt
  * are, and the setting auto-tune found. It holds no picture, and a name only if somebody typed one.
  */
 class MoveCard(val name: String, val owner: String, val model: GestureLearner, val settings: Settings) {
-    fun code(): String {
+    fun code(): String = Parcel.pack(Parcel.Kind.CARD, Packer().also(::write).bytes())
+
+    /** Only the movement, for anything that carries one along. */
+    fun write(p: Packer) {
         val span = model.m1 - model.m0
         require(model.w.size == SIGNALS && model.w.all { it.isFinite() } && model.m0.isFinite() && span.isFinite() && span > 0) { "not a movement" }
         // Measured in full movements, so a small one and a big one pack equally well.
         val w = DoubleArray(SIGNALS) { model.w[it] / span }; val scale = w.maxOf { abs(it) }
         require(scale > 0 && scale.isFinite()) { "not a movement" }
-        val p = Packer()
         p.text(name, NAME); p.text(owner, OWNER); p.f32(scale.toFloat()); p.f32((model.m0 / span).toFloat())
         p.u16((model.separation * 50).let { if (it.isFinite()) it.coerceIn(0.0, 65535.0).roundToInt() else 0 })
         p.u8((settings.on * 100).roundToInt()); p.u8((settings.offRatio * 100).roundToInt()); p.u16(settings.lockMs.toInt()); p.u8(settings.leadMs)
         for (i in 0 until SIGNALS step 2) { val a = twelve(w[i] / scale); val b = twelve(w[i + 1] / scale); p.u8(a shr 4); p.u8((a and 15 shl 4) or (b shr 8)); p.u8(b) }
-        return Parcel.pack(Parcel.Kind.CARD, p.bytes())
     }
 
     companion object {
@@ -31,6 +32,10 @@ class MoveCard(val name: String, val owner: String, val model: GestureLearner, v
         /** Throws [BadParcel] when it isn't a card or holds numbers no movement could have. */
         fun read(text: String): MoveCard {
             val u = Unpacker(Parcel.open(Parcel.Kind.CARD, text))
+            return read(u).also { u.done() }
+        }
+
+        fun read(u: Unpacker): MoveCard {
             val name = u.text(NAME); val owner = u.text(OWNER)
             val scale = u.f32(); u.need(scale.isFinite() && scale > 0f && scale < 1e6f)
             val m0 = u.f32(); u.need(m0.isFinite() && abs(m0) < 1e6f)
@@ -41,7 +46,6 @@ class MoveCard(val name: String, val owner: String, val model: GestureLearner, v
             val lead = u.u8(); u.need(lead <= 200)
             val w = DoubleArray(SIGNALS)
             for (i in 0 until SIGNALS step 2) { val a = u.u8(); val b = u.u8(); val c = u.u8(); w[i] = ((a shl 4 or (b shr 4)) - 2048) / 2047.0 * scale; w[i + 1] = ((b and 15 shl 8 or c) - 2048) / 2047.0 * scale }
-            u.done()
             u.need(w.any { it != 0.0 })
             return MoveCard(name.ifEmpty { "A movement" }, owner, GestureLearner(w, m0.toDouble(), m0 + 1.0, separation), Settings(on, off, lock, lead))
         }

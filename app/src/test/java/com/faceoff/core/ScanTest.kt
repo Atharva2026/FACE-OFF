@@ -40,4 +40,14 @@ class ScanTest {
         val s = scan(); assertEquals(2, s.at(4500)); s.speed(2200, 4500)
         assertEquals(2, s.at(4500)); assertEquals(2, s.at(6199)); assertEquals(3, s.at(6200))
     }
+
+    /** So the board can give up on a row nobody wants. */
+    @Test fun itCountsHowOftenTheLightsWentRound() { val s = scan(); assertEquals(listOf(0, 0, 1, 2), listOf(1000L, 6999L, 7000L, 13_000L).map(s::rounds)) }
+
+    /** A new set of lights gets a moment to be read before the first one starts to run. */
+    @Test fun theFirstLightCanWait() {
+        val s = WordScan(4, 1500); s.restart(1600)
+        assertEquals(0, s.at(1000)); assertEquals(0f, s.progress(1000), 0f); assertEquals(0, s.rounds(1000)); assertNull(s.pick(1500))
+        assertEquals(0, s.at(3099)); assertEquals(1, s.at(3100))
+    }
 }

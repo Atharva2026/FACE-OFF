@@ -5,9 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.faceoff.core.BadParcel
+import com.faceoff.core.Codes
 import com.faceoff.core.Flight
 import com.faceoff.core.MoveCard
 import com.faceoff.core.Parcel
+import com.faceoff.core.Setup
 import com.faceoff.voice.Fx
 
 /**
@@ -23,11 +25,18 @@ class Card(private val game: Game, context: Context) {
     var scanning by mutableStateOf(false); private set
     /** A card that came from outside the app. It waits for a yes. */
     var offered by mutableStateOf<MoveCard?>(null); private set
+    /** A friend's Khidki setup, scanned or from a link. It waits for a yes too. */
+    var setup by mutableStateOf<Setup?>(null); private set
+    /** The scanner was opened from Khidki, and that is where it goes back to. */
+    var forSetup by mutableStateOf(false); private set
     /** What was wrong with the last code, in words. */
     var trouble by mutableStateOf<String?>(null); private set
 
-    fun open() { scanning = false; offered = null; trouble = null; refresh() }
-    fun scan(on: Boolean) { scanning = on; trouble = null }
+    fun open() { scanning = false; offered = null; setup = null; forSetup = false; trouble = null; refresh() }
+    fun scan(on: Boolean) { if (!on && forSetup) { game.window(); return }; scanning = on; trouble = null }
+    fun scanSetup() { open(); forSetup = true; scanning = true }
+    /** This phone's own movement as it is now. */
+    fun saved(): MoveCard? { refresh(); return mine }
 
     private fun refresh() { mine = game.gestures.load(0)?.let { (name, model) -> MoveCard(name, owner, model, game.gestures.settings(0)) }?.takeIf { runCatching { it.code() }.isSuccess } }
 
@@ -36,10 +45,7 @@ class Card(private val game: Game, context: Context) {
     /** From the scanner or a picture of a code. True when the code was one of ours and was used. */
     fun read(text: String?): Boolean {
         if (text == null) { trouble = "No code in that picture"; return false }
-        return try { use(MoveCard.read(text)); true } catch (e: BadParcel) {
-            if (e.why == BadParcel.Why.OTHER_KIND) runCatching { Flight.read(text) }.getOrNull()?.let { game.meet(it); return true }
-            trouble = words(e); false
-        }
+        return try { when (val it = Codes.read(text)) { is MoveCard -> use(it); is Flight -> game.meet(it); is Setup -> arrived(it) }; true } catch (e: BadParcel) { trouble = words(e); false }
     }
 
     fun use(card: MoveCard) { offered = null; scanning = false; game.sound.play(Fx.BELL); game.buzz(60, 200); game.borrow(card) }
@@ -47,17 +53,17 @@ class Card(private val game: Game, context: Context) {
     /** Someone opened a faceoff: address from another app. */
     fun offer(text: String) {
         open()
-        try { offered = MoveCard.read(text) } catch (e: BadParcel) {
-            val kite = if (e.why == BadParcel.Why.OTHER_KIND) runCatching { Flight.read(text) }.getOrNull() else null
-            if (kite != null) game.meet(kite) else trouble = words(e)
-        }
+        try { when (val it = Codes.read(text)) { is MoveCard -> offered = it; is Flight -> game.meet(it); is Setup -> arrived(it) } } catch (e: BadParcel) { trouble = words(e) }
     }
-    fun refuse() { offered = null }
+    private fun arrived(s: Setup) { scanning = false; trouble = null; setup = s; game.sound.play(Fx.BELL); game.buzz(60, 200) }
+    /** Yes to the setup. */
+    fun take() { val s = setup ?: return; if (game.khidki.take(s)) game.window() else trouble = Khidki.FULL }
+    fun refuse() { offered = null; setup = null; trouble = null; if (forSetup) game.window() }
 
     companion object {
         fun words(e: BadParcel) = when (e.why) {
             BadParcel.Why.NOT_OURS -> "That code belongs to something else"
-            BadParcel.Why.OTHER_KIND -> "That one is a kite, not a card"
+            BadParcel.Why.OTHER_KIND -> "That code is for another part of FaceOff"
             BadParcel.Why.NEWER -> "It was made with a newer FaceOff. Update this one first"
             BadParcel.Why.DAMAGED -> "Part of the code is missing. Ask for a fresh one"
         }

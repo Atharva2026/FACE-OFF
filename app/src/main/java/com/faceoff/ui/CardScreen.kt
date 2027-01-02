@@ -38,11 +38,12 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun CardScreen(game: Game) {
-    val c = game.card; val offer = c.offered
+    val c = game.card; val offer = c.offered; val setup = c.setup
     when {
+        setup != null -> SetupOffer(game, setup)
         offer != null -> Offer(game, offer)
-        c.scanning -> PermissionGate(Manifest.permission.CAMERA, "Turn on the camera", "The back camera reads the code on the card. The picture is not saved or sent anywhere.", "Use the camera", "Go back", { c.scan(false) }) {
-            ScanPane(game, "Scan a card", "Hold the code side of the card inside the frame", c.trouble, c::read) { c.scan(false) }
+        c.scanning -> PermissionGate(Manifest.permission.CAMERA, "Turn on the camera", "The back camera reads the code. The picture is not saved or sent anywhere.", "Use the camera", "Go back", { c.scan(false) }) {
+            ScanPane(game, if (c.forSetup) "Scan a setup" else "Scan a card", if (c.forSetup) "Hold the code on your friend's phone inside the frame" else "Hold the code side of the card inside the frame", c.trouble, c::read) { c.scan(false) }
         }
         else -> Wallet(game)
     }
@@ -73,7 +74,7 @@ private fun Wallet(game: Game) {
                     Canvas(Modifier.weight(1f, false).aspectRatio(CARD_SHAPE).semantics { contentDescription = "Back of the card, with the code to scan" }) { cardBack(cells, art, Rect(Offset.Zero, size)) }
                 }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    NameField(c.owner, "Whose card? (optional)", 18, Modifier.width(230.dp), c::owner)
+                    NameField(c.owner, "Whose card? (optional)", 18, Modifier.width(230.dp), onChange = c::owner)
                     Spacer(Modifier.weight(1f))
                     PlateButton("Scan a card", color = Paints.Cobalt, size = 18.sp, slim = true) { c.scan(true) }
                     PlateButton(if (busy) "Painting" else "Share the card", size = 18.sp, slim = true, enabled = !busy) {
@@ -104,11 +105,11 @@ private fun Offer(game: Game, card: MoveCard) {
 
 /** One painted line to write a name on. */
 @Composable
-fun NameField(value: String, hint: String, max: Int, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+fun NameField(value: String, hint: String, max: Int, modifier: Modifier = Modifier, caps: KeyboardCapitalization = KeyboardCapitalization.Words, onChange: (String) -> Unit) {
     val focus = LocalFocusManager.current; var text by remember(hint) { mutableStateOf(value) }
     BasicTextField(text, { text = it.replace("\n", "").take(max); onChange(text) }, modifier.semantics { contentDescription = hint }, singleLine = true,
         textStyle = TextStyle(color = Paints.Ink, fontSize = 18.sp, fontFamily = Baloo, fontWeight = FontWeight(800)), cursorBrush = SolidColor(Paints.Rani),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() })) { inner ->
+        keyboardOptions = KeyboardOptions(capitalization = caps, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() })) { inner ->
         Box(Modifier.heightIn(min = 48.dp).background(Paints.Milk).border(3.dp, Paints.Ink).padding(horizontal = 12.dp), Alignment.CenterStart) { if (text.isEmpty()) Txt(hint, size = 16.sp, color = lerp(Paints.Ink, Paints.Milk, 0.35f)); inner() }
     }
 }

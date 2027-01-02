@@ -163,7 +163,7 @@ private fun Send(game: Game) {
                     Txt(if (k.safe == Flight.ROUNDS) "You missed the wire all five times" else "You missed the wire ${k.safe} of ${Flight.ROUNDS} times", bold = true, size = 17.sp)
                     Txt("A friend with FaceOff can scan this without internet. The link opens in a browser.", size = 15.sp)
                 }
-                NameField(k.me, "Your name on the kite (optional)", 20, Modifier.fillMaxWidth(), k::me)
+                NameField(k.me, "Your name on the kite (optional)", 20, Modifier.fillMaxWidth(), onChange = k::me)
                 PlateButton("Send the link", size = 22.sp) { Share.send(context, (if (k.me.isEmpty()) "Cut my kite, with your face: " else "${k.me} sent you a kite. Cut it with your face: ") + flight.link(), "Send your kite") }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { PlateButton("Fly again", color = Paints.Peacock, size = 16.sp, slim = true) { k.begin(k.byTouch, true) }; PlateButton("Done", color = Paints.Vermilion, size = 16.sp, slim = true) { game.go(Screen.ATTRACT) } }
             }

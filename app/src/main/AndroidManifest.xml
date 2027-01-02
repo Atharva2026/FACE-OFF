@@ -48,7 +48,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- An Ishara Card or a kite, scanned by the phone's own camera or opened from the web page. -->
+            <!-- An Ishara Card, a kite or a Khidki setup, scanned by the phone's own camera or opened from the web page. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

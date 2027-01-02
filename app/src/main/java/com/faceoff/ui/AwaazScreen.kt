@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.faceoff.Flag
+import com.faceoff.core.Phrases
 import com.faceoff.input.Move
 import com.faceoff.game.Awaaz
 import com.faceoff.game.Game
@@ -33,7 +34,7 @@ import com.faceoff.game.Screen
 
 private val WORD_PAINT = listOf(Paints.Cobalt, Paints.Vermilion, Paints.Parrot, Paints.Rani)
 
-/** Four painted plates. The bulbs round the lit one go out as its turn runs down; a movement picks it. */
+/** A painted plate for each phrase, and one for the letters. The bulbs round the lit one go out as its turn runs down; a movement picks it. */
 @Composable
 fun AwaazScreen(game: Game) {
     var byTouch by remember { mutableStateOf(false) }
@@ -51,7 +52,9 @@ private fun Board(game: Game, camera: Boolean) {
     if (camera) LaunchedEffect(Unit) { game.tracker.start(owner, 1) }
     LaunchedEffect(Unit) { while (true) withFrameNanos { frame = it; a.tick(); seen = game.faceSeen(0); problem = game.tracker.error } }
     Backdrop(Paints.Night, lerp(Paints.Night, Paints.Ink, 0.45f), 0.17f, 0.5f) {
-        Row(Modifier.fillMaxSize().safe(), Arrangement.spacedBy(18.dp)) {
+        if (a.page == Awaaz.Page.LETTERS) LettersPage(a, p, camera, seen, problem) { frame }
+        else if (a.page == Awaaz.Page.EDIT) PhrasesPage(a)
+        else Row(Modifier.fillMaxSize().safe(), Arrangement.spacedBy(18.dp)) {
             Column(Modifier.weight(0.3f).fillMaxHeight()) {
                 Sign("Awaaz", size = 40.sp, color = Paints.Marigold)
                 Canvas(Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = if (seen) "Your painted mask" else "No face in view" }) {
@@ -67,6 +70,7 @@ private fun Board(game: Game, camera: Boolean) {
                 Panel(Modifier.fillMaxWidth(), band = null, pad = 7.dp) {
                     when {
                         !a.taught -> { Txt("Teach it one movement", bold = true, size = 16.sp); Txt("Until then, tap a word to say it", size = 14.sp) }
+                        a.note != null -> Txt(a.note!!, bold = true, size = 14.sp)
                         !camera -> Txt("Tap a word to say it", bold = true, size = 16.sp)
                         problem != null -> Txt(problem!!, bold = true, size = 14.sp)
                         !seen -> { Txt("Face the phone", bold = true, size = 16.sp); Txt("The lights wait for you", size = 14.sp) }
@@ -77,8 +81,9 @@ private fun Board(game: Game, camera: Boolean) {
                 }
             }
             Column(Modifier.weight(0.7f).fillMaxHeight(), Arrangement.spacedBy(12.dp)) {
-                for (row in Awaaz.WORDS.indices.chunked(2)) Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
-                    for (i in row) ScanPlate(Awaaz.WORDS[i], WORD_PAINT[i], Modifier.weight(1f).fillMaxHeight(), lit = { a.lit == i && a.taught && camera && seen && a.fit == null }, said = a.said == i, other = a.said != null && a.said != i, progress = a::progress, frame = { frame }) { a.say(i) }
+                val plates = a.words + "Letters"
+                for (row in plates.indices.chunked(if (plates.size <= 4) 2 else 3)) Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
+                    for (i in row) ScanPlate(plates[i], if (i == a.words.size) Paints.Peacock else WORD_PAINT[i % WORD_PAINT.size], Modifier.weight(1f).fillMaxHeight(), most = 3, lit = { a.lit == i && a.taught && camera && seen && a.fit == null }, said = a.said == i, other = a.said != null && a.said != i, progress = a::progress, frame = { frame }) { if (i < a.words.size) a.say(i) else a.letters() }
                 }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     // A borrowed card needs three buttons of its own, and there isn't room for both.
@@ -92,6 +97,7 @@ private fun Board(game: Game, camera: Boolean) {
                         PlateButton(if (sure) "Replace mine?" else "Keep it", size = 16.sp, slim = true) { if (game.hasOwn && !sure) sure = true else game.keepCard() }
                         PlateButton("Put away", color = Paints.Cobalt, size = 16.sp, slim = true) { game.returnCard() }
                     } else if (game.flags[Flag.LEARN]) PlateButton(if (a.taught) "New movement" else "Teach it", color = if (a.taught) Paints.Peacock else Paints.Rani, size = 16.sp, slim = true) { game.teachToTalk() }
+                    if (game.borrowed == null) PlateButton("Edit", Modifier.semantics { contentDescription = "Edit the words" }, color = Paints.Cobalt, size = 16.sp, slim = true) { a.edit() }
                     Spacer(Modifier.weight(1f))
                     PlateButton("Done", color = Paints.Vermilion, size = 16.sp, slim = true) { game.go(Screen.ATTRACT) }
                 }
@@ -103,8 +109,9 @@ private fun Board(game: Game, camera: Boolean) {
 
 /** One choice on a scanning board. It lights in its turn, and a tap works too. */
 @Composable
-internal fun ScanPlate(word: String, color: Color, modifier: Modifier, lit: () -> Boolean, said: Boolean, other: Boolean, progress: () -> Float, frame: () -> Long, saidAs: String = word, onClick: () -> Unit) {
+internal fun ScanPlate(word: String, color: Color, modifier: Modifier, lit: () -> Boolean, said: Boolean, other: Boolean, progress: () -> Float, frame: () -> Long, saidAs: String = word, most: Int = 1, onClick: () -> Unit) {
     val art = LocalArt.current; val source = remember { MutableInteractionSource() }; val shown = if (said) saidAs else word
+    val ways = remember(shown, most) { (1..most).map { Phrases.lines(shown, it) }.distinct() }
     Box(modifier.clickable(source, null, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = shown; if (said) liveRegion = LiveRegionMode.Assertive }
         .drawBehind {
@@ -117,8 +124,9 @@ internal fun ScanPlate(word: String, color: Color, modifier: Modifier, lit: () -
             val dy = if (said) depth * 0.7f else 0f
             drawRoundRect(Paints.Ink, Offset(0f, dy), face, r, style = Stroke(4.dp.toPx()))
             bulbs(Rect(0f, dy, face.width, dy + face.height), if (said) 1f else if (on) 1f - progress() else 0f)
-            val want = face.height * (if (said) 0.52f else 0.44f); val s = minOf(want, want * face.width * 0.78f / art.width(shown, want))
-            with(art) { sign(shown, face.width / 2, dy + face.height / 2 + s * 0.34f, s, if (said) Paints.Vermilion else if (on) Paints.Milk else lerp(Paints.Milk, Paints.Ink, if (other) 0.6f else 0.3f), depth = s * 0.08f, shine = on || said) }
+            // A long phrase takes as many lines as make its letters biggest.
+            val (words, s) = ways.map { l -> val want = face.height * (if (said) 0.52f else 0.44f) * (if (l.size == 1) 1f else 1.7f / l.size); l to minOf(want, want * face.width * 0.78f / l.maxOf { art.width(it, want) }) }.maxByOrNull { it.second }!!
+            with(art) { words.forEachIndexed { n, w -> sign(w, face.width / 2, dy + face.height / 2 + s * (0.34f + (n - (words.size - 1) / 2f) * 1.08f), s, if (said) Paints.Vermilion else if (on) Paints.Milk else lerp(Paints.Milk, Paints.Ink, if (other) 0.6f else 0.3f), depth = s * 0.08f, shine = on || said) } }
         })
 }
 

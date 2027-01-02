@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,8 @@ class Sound(private val context: Context) {
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    /** The voice for Latin letters, and one for Hindi letters when the phone has it. */
+    private var usual: Voice? = null; private var hindi: Voice? = null
     private val waiting = ArrayDeque<Line>()
 
     /** The caption on screen: every spoken line is also written down. */
@@ -83,6 +86,8 @@ class Sound(private val context: Context) {
                 t.voices?.filter { it.locale.language == pick.language && it.locale.country == pick.country && !it.isNetworkConnectionRequired }
                     ?.maxByOrNull { it.quality }?.let { t.voice = it }
             }
+            usual = runCatching { t.voice }.getOrNull()
+            hindi = runCatching { t.voices?.filter { it.locale.language == "hi" && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }?.maxByOrNull { it.quality } }.getOrNull()
             t.setSpeechRate(1.12f); t.setPitch(1.05f)
             t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) = Unit
@@ -107,6 +112,7 @@ class Sound(private val context: Context) {
     private fun next() {
         val l = waiting.removeFirstOrNull() ?: return
         val part = File(ttsFile(l).path + ".part")
+        tune(l.text)                                        // a Hindi phrase may have left its own voice on
         if (tts?.synthesizeToFile(l.text, Bundle(), part, "make:${l.id}") != TextToSpeech.SUCCESS) next()
     }
 
@@ -151,18 +157,26 @@ class Sound(private val context: Context) {
         return line
     }
 
+    private fun inHindi(text: String) = text.any { Character.UnicodeBlock.of(it) == Character.UnicodeBlock.DEVANAGARI }
+    /** False when it is written in Hindi letters and no voice on this phone reads them. */
+    fun canSay(text: String) = !inHindi(text) || hindi != null
+    /** The Indian English voice says nothing at all for Hindi letters. */
+    private fun tune(text: String) { val want = (if (inHindi(text)) hindi else null) ?: usual ?: return; runCatching { if (tts?.voice != want) tts?.voice = want } }
+
     /** For lines that can't be prepared, such as instructions. Between races only. [hold]: games wait until it is over. */
     fun say(text: String, hold: Boolean = true) {
         caption = text
         pool.stop(stream); playing = null; busyUntil = 0
         val aloud = voiceOn && !muted && ttsReady
         val id = if (hold) pending.start(text, SystemClock.elapsedRealtime(), aloud) else { pending.stop(); 0 }
+        if (aloud) tune(text)
         if (aloud && tts?.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "$SAY$id") != TextToSpeech.SUCCESS) pending.said(id)
     }
 
     /** Said after whatever is being said now. */
     fun add(text: String) {
         caption = text
+        if (voiceOn && !muted && ttsReady) tune(text)
         if (voiceOn && !muted && ttsReady) tts?.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "add")
     }
 

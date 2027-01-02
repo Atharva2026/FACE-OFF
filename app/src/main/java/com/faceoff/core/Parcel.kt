@@ -18,7 +18,7 @@ class BadParcel(val why: Why) : Exception(why.name) {
  * stop somebody writing a false one on purpose, so whoever reads a parcel still has to look at every number in it.
  */
 object Parcel {
-    enum class Kind(val code: Int) { CARD(1), KITE(2) }
+    enum class Kind(val code: Int) { CARD(1), KITE(2), SETUP(3) }
     const val VERSION = 1
     private const val MARK = "Rk8"                              // what the two mark bytes always look like as letters
     private const val LONGEST = 6000

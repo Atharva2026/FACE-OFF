@@ -88,7 +88,7 @@ private fun Root(game: Game) {
         if (motionOn) { shutter.animateTo(1f, tween(190, easing = LinearOutSlowInEasing)); shown = game.screen; withFrameNanos { }; withFrameNanos { }; shutter.animateTo(0f, tween(260, easing = FastOutLinearInEasing)) }
         else shown = game.screen
     }
-    BackHandler(game.screen != Screen.ATTRACT) { game.go(Screen.ATTRACT) }
+    BackHandler(game.screen != Screen.ATTRACT) { if (!game.stepBack()) game.go(Screen.ATTRACT) }
     Box(Modifier.fillMaxSize()) {
         when (shown) {
             Screen.ATTRACT -> AttractScreen(game)

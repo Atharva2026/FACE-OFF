@@ -83,7 +83,7 @@ class Game(val app: Context) {
     val rounds = mutableStateListOf<Round>()
     var session by mutableStateOf<RaceSession?>(null); private set
     val teach = Teach(this)
-    val awaaz = Awaaz(this)
+    val awaaz = Awaaz(this, app)
     val taala = Taala(this)
     val hasna = Hasna(this)
     val patang = Patang(this)
@@ -181,7 +181,17 @@ class Game(val app: Context) {
     fun arrive(text: String) { cards(); card.offer(text) }
 
     /** The window that plays other games. It can use the movement taught in the race too. */
-    fun window() { alone(); recall(); go(Screen.KHIDKI) }
+    fun window() { alone(); khidki.wear(); khidki.shelf(false); go(Screen.KHIDKI) }
+    fun scanSetup() { card.scanSetup(); go(Screen.CARD) }
+
+    /** The Back button leaves a page before it leaves the screen. True when there was a page to leave. */
+    fun stepBack(): Boolean = when {
+        screen == Screen.TALK && awaaz.page != Awaaz.Page.WORDS -> { awaaz.board(); true }
+        screen == Screen.KHIDKI && khidki.showing != null -> { khidki.show(null); true }
+        screen == Screen.KHIDKI && khidki.shelf -> { khidki.shelf(false); true }
+        screen == Screen.CARD && card.forSetup -> { window(); true }
+        else -> false
+    }
 
     /** The presenter's hidden corner: whatever happens, move on. */
     fun skip() {

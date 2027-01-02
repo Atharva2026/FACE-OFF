@@ -28,6 +28,7 @@ import com.faceoff.FaceOffApp
 import com.faceoff.MainActivity
 import com.faceoff.core.Act
 import com.faceoff.core.Area
+import com.faceoff.core.Setup
 import com.faceoff.core.Side
 import com.faceoff.core.clearOf
 import com.faceoff.game.Khidki.Phase
@@ -209,7 +210,7 @@ class StickRing(private val service: AccessibilityService, screen: () -> Pair<Fl
     }
 
     private companion object {
-        val SIZES = listOf(110f, 140f, 170f, 200f)
+        val SIZES = Setup.STICK_SIZES.map { it.toFloat() }
         fun sizeOf(c: Context, side: Side) = c.getSharedPreferences("khidki", Context.MODE_PRIVATE).getFloat("stick.$side.size", 140f).let { if (it in SIZES) it else 140f }
     }
 }

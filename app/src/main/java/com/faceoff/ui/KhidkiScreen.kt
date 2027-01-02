@@ -79,7 +79,7 @@ private fun Workshop(game: Game) {
         }
     }
     Backdrop(Paints.Peacock, lerp(Paints.Peacock, Paints.Cobalt, 0.35f), 0.17f, 0.5f) {
-        Row(Modifier.fillMaxSize().safe(), Arrangement.spacedBy(20.dp)) {
+        if (k.shelf) SetupsPage(game, k) else Row(Modifier.fillMaxSize().safe(), Arrangement.spacedBy(20.dp)) {
             Column(Modifier.weight(0.36f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Sign("Khidki", size = 38.sp, color = Paints.Marigold)
                 Canvas(Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = if (sticks) "You, in the window, with your two sticks" else "You, in the window" }) {
@@ -90,16 +90,17 @@ private fun Workshop(game: Game) {
                     khidki(window, if (face == null) 0.5f else 1f, k.lastAct, flash) { r -> with(masks) { if (face != null) mask(face, r.inflate(r.width * 0.12f), Paints.Rani, flash.coerceIn(0f, 1f)) else emptyMask(r, Paints.Milk) } }
                 }
                 Panel(Modifier.padding(top = 8.dp).fillMaxWidth(), band = null, pad = 8.dp) { Txt(problem ?: line, Modifier.fillMaxWidth(), bold = true, size = 17.sp, align = TextAlign.Center) }
+                PlateButton("My setups", Modifier.padding(top = 8.dp), color = Paints.Cobalt, size = 16.sp, slim = true) { k.shelf(true) }
             }
             Column(Modifier.weight(0.64f).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 4.dp, bottom = 5.dp), Arrangement.spacedBy(8.dp)) {
-                        Kind("Swipe", "Subway Surfers", !sticks && !taps && !phone) { k.controls = Controls.SWIPES.copy(firm = k.controls.firm) }
-                        Kind("One tap", "Dino", taps) { k.controls = Controls.ONE_TAP.copy(firm = k.controls.firm) }
-                        Kind("Joysticks", "Mini Militia", sticks) { k.controls = Controls.STICKS.copy(firm = k.controls.firm) }
-                        Kind("Phone", "Any app", phone) { k.controls = Controls.phone(game.gestures.load(0)?.second?.sameAsBrows() == false).copy(firm = k.controls.firm) }
+                        Kind("Swipe", "Subway Surfers", !sticks && !taps && !phone) { k.preset(Controls.SWIPES.copy(firm = k.controls.firm)) }
+                        Kind("One tap", "Dino", taps) { k.preset(Controls.ONE_TAP.copy(firm = k.controls.firm)) }
+                        Kind("Joysticks", "Mini Militia", sticks) { k.preset(Controls.STICKS.copy(firm = k.controls.firm)) }
+                        Kind("Phone", "Any app", phone) { k.preset(Controls.phone(game.gestures.load(0)?.second?.sameAsBrows() == false).copy(firm = k.controls.firm)) }
                     }
-                    PlateButton("Done", size = 18.sp, slim = true) { game.go(Screen.ATTRACT) }
+                    PlateButton("Done", size = 16.sp, slim = true) { game.go(Screen.ATTRACT) }
                 }
                 Panel(Modifier.padding(top = 10.dp).weight(1f).fillMaxWidth(), band = null, pad = 10.dp) { Moves(game) { frame } }
                 Row(Modifier.padding(top = 10.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -122,17 +123,18 @@ private fun Kind(title: String, detail: String, on: Boolean, pick: () -> Unit) {
 @Composable
 private fun Moves(game: Game, frame: () -> Long) {
     val k = game.khidki; val c = k.controls; var more by remember { mutableStateOf(false) }
-    val taught = remember { game.gestures.load(0)?.first }
+    val own = remember { game.gestures.load(0)?.first }; val friend = k.current?.movement; val taught = friend?.name ?: own
     val steer = if (c.byBody) listOf(BodyMove.LEAN_LEFT, BodyMove.LEAN_RIGHT) else listOf(BodyMove.TILT_LEFT, BodyMove.TILT_RIGHT)
     val extra = (if (c.sticks) listOf(BodyMove.TILT_LEFT, BodyMove.TILT_RIGHT) else emptyList()) + listOfNotNull(BodyMove.POUT, BodyMove.SMILE, BodyMove.TAUGHT.takeIf { taught != null })
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+        k.current?.let { Txt("Setup: ${it.name}. Changes here are kept in it.", bold = true, size = 16.sp, color = Paints.Rani) }
         if (c.sticks) {
             Txt("Close a fist to grab a stick. Move it to push. Open your hand to let go.", bold = true, size = 17.sp)
             Txt("In most shooting games the left stick moves and the right one aims and shoots.", size = 15.sp)
         }
         if (c.phone) Txt("Each tilt scrolls once. Come back to the middle, then tilt again.", bold = true, size = 17.sp)
         for (m in (if (c.sticks) emptyList() else steer) + BodyMove.BROWS + BodyMove.MOUTH + BodyMove.SHOUT + extra.filter { more || (c.map[it] ?: Act.NONE) != Act.NONE }) key(m) {
-            val act = c.map[m] ?: Act.NONE; val say = if (m == BodyMove.TAUGHT) "Your own move: $taught" else m.say
+            val act = c.map[m] ?: Act.NONE; val say = if (m == BodyMove.TAUGHT) (if (friend == null) "Your own move: $taught" else if (friend.owner.isEmpty()) "From the setup: $taught" else "${friend.owner}'s move: $taught") else m.say
             val next = { k.controls = k.controls.set(m, c.acts[(c.acts.indexOf(act) + 1) % c.acts.size]) }
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = next).clearAndSetSemantics { contentDescription = "$say, ${act.label}"; role = Role.Button; onClick("Change") { next(); true } }.drawBehind {
                 frame(); val v = if (k.phase == Khidki.Phase.WATCHING) (k.board.level(m) / c.firm.on).coerceIn(0f, 1f) else 0f

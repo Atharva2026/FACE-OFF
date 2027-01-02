@@ -4,7 +4,7 @@ Games you play with your face, on one phone, many of them two at a time. In the 
 
 The app runs entirely on the phone. There is no account or server, and camera pictures are never saved or sent. One game, Kati Patang, also has a web page so that a friend without the app can play.
 
-Five features are new and haven't been tried on a phone yet: Kaunsa Muh, Kati Patang, Wahi Shakal, Ishara Card and Bina Taar. They pass their automatic tests, which cover the rules and the file formats but not real faces, cameras, infrared or Bluetooth.
+Five features are new and haven't been tried on a phone yet: Kaunsa Muh, Kati Patang, Wahi Shakal, Ishara Card and Bina Taar. They pass their automatic tests, which cover the rules and the file formats but not real faces, cameras, infrared or Bluetooth. The same goes for the newest parts of Awaaz and Khidki: your own phrases, the letters board, and saved or shared setups.
 
 ## Build and install
 
@@ -86,9 +86,15 @@ Two people have played both by face. They found Patang fun and clear. They didn'
 
 ## Awaaz
 
-**Awaaz** speaks for you. Four words light up in turn, and the taught movement says the lit one aloud. It uses the last movement taught in the first seat and the setting auto-tune found for it, so the race doubles as the setup. Words can also be tapped. It has not been tried with anyone who needs it, so don't claim that it helps patients.
+**Awaaz** speaks for you. Words light up in turn, and the taught movement says the lit one aloud. It uses the last movement taught in the first seat and the setting auto-tune found for it, so the race doubles as the setup. Words can also be tapped. It has not been tried with anyone who needs it, so don't claim that it helps patients.
 
 It is a button at the bottom of the start screen.
+
+**Edit** changes the words. The board holds up to eight phrases of 40 characters, such as "I need water" or a name. Each one is spoken once when you save it, so you hear how it sounds. Phrases in Hindi letters need a Hindi voice on the phone, and the app says so when there is none.
+
+**Letters**, the last plate, spells anything else with the same movement. Pick a row, then a letter in it. If you wait, the rows come back. The top row guesses the word, starting with words from your own phrases. **Say it** speaks the sentence and **Keep it** puts it on the board.
+
+Spelling is slow. At the middle speed one letter takes about 3 to 19 seconds. That is worked out from the timing of the lights, not measured with people.
 
 ## Ishara Card: a movement you can hand over
 
@@ -170,6 +176,12 @@ Choose **Phone** to use Khidki outside games, such as reading or browsing.
 It uses your own movement for Home only when raising your eyebrows doesn't set it off too. Each tilt scrolls once. You can also set any move to recent apps, swipes or taps. Nothing taps until you choose it, so a stray face can't press a button. Some apps, such as banking ones, may block it. It can't pick items from a menu, because FaceOff doesn't read your screen.
 
 Android's own Camera Switches does similar things, so don't call this a first either. Phone mode has passed its automatic tests but hasn't run on a phone yet.
+
+### Save a setup for each game
+
+**My setups** keeps the moves, how firm they must be, and where the rings and buttons stand. Set up a game once, give it a name, and pick it next time. Up to eight fit. While a setup is in use, whatever you change or drag is kept in it. Choosing Swipe, One tap, Joysticks or Phone starts fresh and leaves the saved ones alone.
+
+**Share** shows a setup as a QR code, or sends it as a picture. On the other phone, open **My setups** and tap **Scan a setup**. It lists every move and waits for a yes, then adds the setup next to the ones already there. If the setup uses a movement you taught, the code carries that movement too, with the name from your Ishara Card. Your friend's own movement stays as it is. On a screen of another shape the markers may need a small drag.
 
 ### What to know first
 

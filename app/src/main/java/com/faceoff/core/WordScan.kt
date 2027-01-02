@@ -23,6 +23,9 @@ class WordScan(private val count: Int, stepMs: Long) {
     /** How far through its turn the lit word is, 0 to 1. */
     fun progress(t: Long): Float = Math.floorMod(clock(t).coerceAtLeast(0), stepMs) / stepMs.toFloat()
 
+    /** How often every word has had its turn. */
+    fun rounds(t: Long): Int = (clock(t).coerceAtLeast(0) / stepMs / count).toInt()
+
     /** The word this movement means, or null when it can't mean one. */
     fun pick(t: Long): Int? {
         if (heldAt != null) return null
