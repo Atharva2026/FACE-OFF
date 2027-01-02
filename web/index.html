@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- The browser itself refuses to send anything to anywhere but this page and the face reader's own files. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/@mediapipe/ 'wasm-unsafe-eval'; connect-src 'self' https://cdn.jsdelivr.net/npm/@mediapipe/; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Kati Patang</title>
+<meta name="description" content="Somebody flew a kite and sent it to you. Cut it, with your face.">
+<meta property="og:title" content="Kati Patang">
+<meta property="og:description" content="Somebody flew a kite and sent it to you. Cut it, with your face.">
+<meta name="theme-color" content="#e32d1c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1l8 9-8 9-8-9z' fill='%23e5156b' stroke='%2326104a' stroke-width='1.6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="page.css">
+<canvas id="sky" aria-label="Kites over the rooftops and an electric wire across the sky" role="img"></canvas>
+<main>
+  <header aria-live="polite"><h1 id="title">Kati Patang</h1><p id="line" class="plate" hidden></p></header>
+
+  <section id="desk" class="paper" hidden>
+    <p id="oops" class="oops" role="alert" hidden></p>
+    <p id="about"></p>
+    <p id="before" class="small" hidden></p>
+    <fieldset>
+      <legend>Fly it by</legend>
+      <label><input type="radio" name="move" value="brows" checked><span>Raising my eyebrows</span></label>
+      <label><input type="radio" name="move" value="mouth"><span>Opening my mouth</span></label>
+    </fieldset>
+    <div class="row"><button id="face" class="big">Fly with my face</button><button id="finger" class="blue">Use my finger</button></div>
+    <p class="small">The camera picture is read in this browser. It is not saved or sent.</p>
+    <a id="app" class="small" hidden>Open it in the FaceOff app</a>
+  </section>
+
+  <form id="send" class="paper" hidden>
+    <label for="name">Your name on the kite (optional)</label>
+    <input id="name" maxlength="20" autocomplete="given-name" enterkeyhint="done">
+    <div class="row"><button id="share" class="big">Send the link</button><button id="refly" type="button" class="blue">Fly again</button></div>
+    <p id="copied" class="small" role="status" hidden></p>
+    <p class="small">The whole flight is inside the link. Nothing is stored anywhere else.</p>
+  </form>
+
+  <section id="over" class="paper" hidden><div class="row"><button id="mine" class="big">Send mine back</button><button id="again" class="blue">Fight again</button></div></section>
+
+  <footer><p id="advice" class="plate" hidden></p><button id="stop" class="red" hidden>Stop</button></footer>
+</main>
+<noscript><p class="paper">This page needs JavaScript to fly a kite.</p></noscript>
+<script type="module" src="page.js"></script>
+</html>

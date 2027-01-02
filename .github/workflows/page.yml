@@ -1,0 +1,21 @@
+# Puts the Kati Patang page online. It only runs when somebody presses "Run workflow", never by itself.
+name: Kati Patang page
+on: workflow_dispatch
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: false }
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.out.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test web/test/*.test.mjs
+      # The model and the fonts are links to the app's own files, so copy what they point at.
+      - run: cp -rL web site && rm -r site/test
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: out
+        uses: actions/deploy-pages@v4
