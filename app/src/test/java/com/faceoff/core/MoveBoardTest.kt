@@ -82,5 +82,18 @@ class MoveBoardTest {
 
     @Test fun aSlowRealTiltStillCounts() = assertEquals(listOf(BodyMove.TILT_LEFT), rig().play(2500) { frame(at, tilt = (it / 75f).coerceAtMost(20f)) })
     @Test fun twoMovesAtOnceGiveOne() = assertEquals(listOf(BodyMove.BROWS), rig().play(1500) { val on = it in 200..700; frame(at, shapes = mapOf(3 to if (on) 0.9f else 0.1f, 25 to if (on) 0.5f else 0.05f)) })
+    /** Changing one control must not make the player sit still again. */
+    @Test fun aChangedBoardKeepsTheRest() {
+        val r = rig(); r.play(300) { frame(at) }
+        assertTrue(MoveBoard(setOf(BodyMove.BROWS), Firm.EASY, DefaultSettings, r.board).ready)
+        assertFalse(MoveBoard(all, Firm.EASY, DefaultSettings, MoveBoard(all, Firm.EASY, DefaultSettings)).ready)
+    }
+
+    /** The phone gets put down or knocked. After three steady seconds that is how the player sits now. */
+    @Test fun aMovedPhoneIsNotStuck() = assertEquals(listOf(BodyMove.TILT_LEFT, BodyMove.TILT_LEFT), rig().play(6000) { frame(at, tilt = when { it < 300 -> 0f; it < 5000 -> 15f; else -> 35f }) })
+
+    /** While the screen turns, a picture or two arrives on its side. */
+    @Test fun aSidewaysPictureIsNotAHead() { assertNull(poseOf(head(90f, 4f / 3f), 4f / 3f)); assertNull(poseOf(head(180f, 4f / 3f), 4f / 3f)) }
+
     @Test fun onlyChosenMovesCount() = assertEquals(emptyList<BodyMove>(), rig(setOf(BodyMove.BROWS)).play(1500) { frame(at, tilt = if (it in 200..700) 20f else 0f) })
 }

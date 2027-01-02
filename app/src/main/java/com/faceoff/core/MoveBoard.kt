@@ -21,8 +21,9 @@ fun poseOf(points: FloatArray, aspect: Float): Pose? {
     val dx = (points[RIGHT_EYE * 2] - points[LEFT_EYE * 2]) * aspect
     val dy = points[LEFT_EYE * 2 + 1] - points[RIGHT_EYE * 2 + 1]
     val eyes = hypot(dx, dy)
-    if (eyes < 0.01f) return null
-    return Pose(atan2(dy, dx) * 57.2958f, points[NOSE * 2] * aspect, eyes)
+    val tilt = atan2(dy, dx) * 57.2958f
+    if (eyes < 0.01f || abs(tilt) > 50f) return null                // nobody plays like this: the picture itself is turned
+    return Pose(tilt, points[NOSE * 2] * aspect, eyes)
 }
 
 /** Everything a player can do to play another game. */
@@ -39,16 +40,20 @@ enum class Firm(val label: String, val on: Float) { EASY("Easy", 0.45f), NORMAL(
 
 /**
  * Says which move just happened, at most one per picture. It learns how this player sits for [REST_MS] first, and
- * measures everything from there. Not thread-safe: feed it from one thread.
+ * measures everything from there, unless it takes over from a board that already knows. Not thread-safe: feed it from one thread.
  */
-class MoveBoard(val moves: Set<BodyMove>, private val firm: Firm, private val taught: Settings) {
+class MoveBoard(val moves: Set<BodyMove>, private val firm: Firm, private val taught: Settings, from: MoveBoard? = null) {
     /** One thing that is measured, with its value at rest and how far a full movement goes. */
     private class Gauge(var room: Float) {
         var rest = 0f; private var n = 0
+        private var anchor = Float.NaN; private var since = 0L
         fun learn(v: Float) { n++; rest += (v - rest) / n }
         fun level(v: Float) = (v - rest) / room
-        /** People slide down in their chairs. Small, slow changes become the new rest. */
-        fun drift(v: Float, dt: Long) { if (abs(level(v)) < 0.3f) rest += (v - rest) * (1f - exp(-dt / DRIFT_MS)) }
+        /** People slide down in their chairs, and phones get knocked. Small, slow changes and steady ones become the new rest. */
+        fun drift(t: Long, v: Float, dt: Long) {
+            if (anchor.isNaN() || abs(v - anchor) > room * 0.2f) { anchor = v; since = t }
+            if (abs(level(v)) < 0.3f) rest += (v - rest) * (1f - exp(-dt / DRIFT_MS)) else if (t - since >= STEADY_MS) rest = v
+        }
     }
     private class Lane(s: Settings) { val smooth = OneEuro(); val detector = Detector(s); val on = s.on; @Volatile var level = 0f }
 
@@ -63,6 +68,13 @@ class MoveBoard(val moves: Set<BodyMove>, private val firm: Firm, private val ta
     private var rested = 0L; private var samples = 0
     /** False until it knows how this player sits. */
     @Volatile var ready = false; private set
+    init {
+        if (from != null && from.ready) {
+            for ((mine, known) in gauges().zip(from.gauges())) { mine.rest = known.rest; mine.room = known.room }
+            ready = true
+        }
+    }
+    private fun gauges() = listOf(tilt, lean, eyes, brows, mouth, pout, smile)
     val restLeftMs: Long get() = (REST_MS - rested).coerceAtLeast(0)
 
     /** 0 at rest, 1 a full movement. */
@@ -80,7 +92,7 @@ class MoveBoard(val moves: Set<BodyMove>, private val firm: Firm, private val ta
             back.push(t, true); return null
         }
         val settled = back.push(t, true)
-        if (settled) now.forEach { (g, v) -> g.drift(v, dt) }
+        if (settled) now.forEach { (g, v) -> g.drift(t, v, dt) }
 
         var best: BodyMove? = null; var most = 0f
         for ((m, lane) in lanes) {
@@ -104,5 +116,5 @@ class MoveBoard(val moves: Set<BodyMove>, private val firm: Firm, private val ta
         return best
     }
 
-    companion object { const val REST_MS = 2000L; const val GAP_MS = 200L; const val BACK_MS = 400L; private const val DRIFT_MS = 6000f }
+    companion object { const val REST_MS = 2000L; const val GAP_MS = 200L; const val BACK_MS = 400L; private const val DRIFT_MS = 6000f; private const val STEADY_MS = 3000L }
 }
