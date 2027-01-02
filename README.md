@@ -1,8 +1,10 @@
 # FaceOff
 
-Four games you play with your face, on one phone, mostly two at a time. In the main one, a hurdle race, each player teaches the phone a movement their face can make, then uses it to jump. After a race, the phone replays your own movement against 68 settings and offers you one that fits better.
+Games you play with your face, on one phone, many of them two at a time. In the main one, a hurdle race, each player teaches the phone a movement their face can make, then uses it to jump. After a race, the phone replays your own movement against 68 settings and offers you one that fits better.
 
-Everything runs on the phone. There is no account or server, and camera pictures are never saved or sent.
+The app runs entirely on the phone. There is no account or server, and camera pictures are never saved or sent. One game, Kati Patang, also has a web page so that a friend without the app can play.
+
+Five features are new and haven't been tried on a phone yet: Kaunsa Muh, Kati Patang, Wahi Shakal, Ishara Card and Bina Taar. They pass their automatic tests, which cover the rules and the file formats but not real faces, cameras, infrared or Bluetooth.
 
 ## Build and install
 
@@ -30,6 +32,12 @@ Run the tests with:
 
 ```bash
 ./gradlew :app:testDebugUnitTest
+```
+
+The web page has its own tests, which need Node 22 or newer:
+
+```bash
+node --test web/test/*.test.mjs
 ```
 
 `FACEOFF_WRITE_GOLDEN=1` makes the tests rewrite their expected files. Use it only after changing the race rules on purpose.
@@ -60,7 +68,7 @@ Each feature has a switch in the **Garage** (bottom left of the start screen). T
 
 ## The other games
 
-Each has a poster on the start screen and a switch in the Garage.
+Each has a poster on the start screen and a switch in the Garage. Swipe the posters sideways to see them all.
 
 **Hasna Mana Hai** means "no laughing". The phone reads out jokes, both masks get sillier with each one, and the first player to smile loses. A smile is measured from that player's own resting face and has to last 200 ms, so a twitch doesn't count. If someone is close to smiling, the phone says so. Hiding pauses the game. Most jokes are written in [Jokes.kt](app/src/main/java/com/faceoff/voice/Jokes.kt), and up to two a game come from the language model. Two people or one can play. It needs the camera, so it has no touch version.
 
@@ -70,11 +78,48 @@ Two people have played both by face. They found Patang fun and clear. They didn'
 
 **Taala** is a face lock for two people. One person pulls a secret face twice, and it becomes the lock. The other sees only the painted mask doing it and gets three tries to copy it. The match is measured from each person's own relaxed face, so two different faces can be compared. The secret is kept in memory and forgotten when you leave. It is a game, not security. The bar is 60%. Between two people, a good copy scored 65% and another 88%, a weak copy 46% and a wrong face 42%. That is four tries by one pair, so expect to adjust it.
 
+**Kaunsa Muh?** means "which face?". One secret face is the control, and nobody is told which. Players relax, pull every face they know for nine seconds, then hunt for the secret one. The nearer you are, the higher your mask climbs towards a clay pot, and holding the right face breaks it. It only picks faces that everyone playing managed in the warm-up. If nobody finds it, the phone gives a hint about where on the face to look. Three rounds, and the last one usually wants two faces at once. One or two people can play. It needs the camera.
+
+**Kati Patang** sends a kite to a friend. Fly five crossings alone, and the whole flight is packed into a link and a QR code. Your friend fights that exact flight, then can send one back. A friend with the app can scan the code without internet, and anyone else opens the link in a browser. The link works only after the web page below has been put online. A link is not proof against cheating.
+
+**Wahi Shakal** means "the same face". Pick up to 100 photos at a time, then make a face, and the photo with the most similar expression comes forward. It compares expressions, not who people are. The photos are read on the phone, kept in memory and forgotten when the app closes.
+
 ## Awaaz
 
 **Awaaz** speaks for you. Four words light up in turn, and the taught movement says the lit one aloud. It uses the last movement taught in the first seat and the setting auto-tune found for it, so the race doubles as the setup. Words can also be tapped. It has not been tried with anyone who needs it, so don't claim that it helps patients.
 
 It is a button at the bottom of the start screen.
+
+## Ishara Card: a movement you can hand over
+
+The movement taught on one phone becomes a card with a QR code. Another phone with FaceOff scans it, or reads a picture of it, and uses that movement in Awaaz straight away. The phone's own movement stays saved unless you choose to replace it. **Fit to me** adjusts a borrowed movement to a new face.
+
+The card holds numbers that describe the movement, a few settings and an optional name. It holds no picture. Anyone who scans it can use the movement.
+
+## Bina Taar: work a fan, a TV or a laptop
+
+Bina Taar means "without a wire". Buttons light up in turn, and your taught movement presses the lit one. You can also tap them.
+
+- **Fan and TV:** these use infrared, so the phone needs an infrared lamp. The app tries one remote after another while you watch. It knows some codes for Atomberg fans and for LG, Samsung, Sony, Panasonic, Toshiba and Philips TVs. Makers change codes between models, so none is certain to work. You can also type in an on/off code of the NEC kind, such as `20DF10EF`. There are no codes yet for Crompton, Orient or Havells fans.
+- **Laptop:** the phone acts as a small Bluetooth keyboard with four keys: next, back, play and enter. The laptop needs nothing installed. Some phone makers switch this part of Android off, and then the app says so.
+
+Infrared gets no answer, so the app says "Sent" and never that it worked.
+
+## The Kati Patang web page
+
+It lives in `web/` and needs no build step. To try it on this computer:
+
+```bash
+python3 -m http.server 8123 --bind 127.0.0.1 --directory web
+```
+
+Then open `http://localhost:8123`. Browsers allow the camera only on `localhost` or an HTTPS page. A finger works in place of a face.
+
+**It is not online yet, so links sent from the app don't open.** To publish it, choose GitHub Actions as the source under Settings, Pages, then run the **Kati Patang page** workflow from the Actions tab. It never runs by itself. The app expects the page at `https://atharva2026.github.io/FACE-OFF/`.
+
+The page loads MediaPipe's code from the jsDelivr CDN, so it needs internet. The camera picture is read in the browser and isn't saved or sent. The flight sits after the `#` in the link, and browsers don't send that part to the server.
+
+`kite.js` repeats the rules in `KiteFight.kt`, `Flight.kt` and `Parcel.kt`. Both sides are tested against `web/test/example.json`, so change them together.
 
 ## Khidki: play other games with your face
 
@@ -97,7 +142,7 @@ It has passed its automatic tests but has not been tried in a real game yet.
 
 ## Testing with people
 
-Khidki, Hasna Mana Hai, Patang and Taala write their scores and timings to a text file on the phone. It holds no pictures, sound or names:
+Every game except the race, along with Khidki and Bina Taar, writes its scores, timings or button presses to a text file on the phone. It holds no pictures, sound or names:
 
 ```
 adb shell cat /sdcard/Android/data/com.faceoff/files/play.txt
@@ -128,6 +173,8 @@ The one it was tested with is `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm` (
 | Camera | Reads face movement. Frames are measured, then thrown away |
 | Microphone | Measures how loud the room or a shout is. Nothing is recorded |
 | Internet | Only for the phone swarm, which serves a page over the phone's own hotspot |
+| Infrared | Bina Taar sends remote control codes |
+| Nearby devices (Bluetooth) | Bina Taar acts as a keyboard for a laptop |
 | Notifications, camera and microphone service | Keeps Khidki running while another game is open |
 | Accessibility (you switch it on yourself) | Lets Khidki swipe and tap in another game. It reads nothing from the screen |
 
@@ -140,12 +187,14 @@ The libraries also add a few background-work permissions of their own (network s
 | Folder | What is in it |
 |---|---|
 | `core/` | Race rules, detector, tuner and movement learner. Plain Kotlin, no Android |
-| `input/` | Camera, face tracking and microphone |
+| `input/` | Camera, face tracking, QR reading, photos and microphone |
 | `game/` | Screen flow and the live race |
 | `replay/` | Saved races and test numbers |
 | `voice/` | Commentary, sound effects and the language model |
-| `extras/` | Reel, phone swarm and Khidki's floating window |
+| `extras/` | Reel, phone swarm, infrared, Bluetooth, sharing and Khidki's floating window |
 | `ui/` | Every screen, drawn in code |
+
+These are inside `app/src/main/java/com/faceoff/`. The web page is in `web/`.
 
 `FaceOffCore.kt` is the original file with a package line added. `FaceOffLab.kt` also has a few values made public so the app can save a taught movement.
 
