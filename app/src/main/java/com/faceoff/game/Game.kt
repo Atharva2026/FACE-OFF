@@ -105,7 +105,7 @@ class Game(val app: Context) {
     private val leads get() = if (flags[Flag.EARLY]) TUNE_LEADS else listOf(0)
 
     init {
-        tracker.onFrame = ::onFaces
+        tracker.onFrame = ::onFaces; tracker.onHands = { khidki.hands(it) }
         scope.launch(Dispatchers.IO) { withContext(Dispatchers.Main) { if (flags[Flag.AI]) narrator.load() } }
     }
 

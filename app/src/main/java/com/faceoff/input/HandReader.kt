@@ -1,0 +1,67 @@
+package com.faceoff.input
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.util.Log
+import com.faceoff.core.Hand
+import com.faceoff.core.handOf
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
+import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult
+
+/** The hands in one picture, two at most. captureMs is on the elapsedRealtime clock. */
+class HandFrame(val captureMs: Long, val aspect: Float, val hands: List<Hand>)
+
+/** Finds hands in the same pictures the face comes from. Used from the camera's executor only; [onHands] runs on MediaPipe's thread. */
+class HandReader(private val context: Context, private val onHands: (HandFrame) -> Unit) {
+    private var model: HandLandmarker? = null
+    private var gpu = true
+    @Volatile private var failures = 0
+    @Volatile private var aspect = 4f / 3f
+
+    /** False when the model doesn't load on this phone at all. */
+    fun open(): Boolean {
+        close()
+        for (useGpu in if (gpu) listOf(true, false) else listOf(false)) {
+            try {
+                model = HandLandmarker.createFromOptions(context, HandLandmarker.HandLandmarkerOptions.builder()
+                    .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").setDelegate(if (useGpu) Delegate.GPU else Delegate.CPU).build())
+                    .setRunningMode(RunningMode.LIVE_STREAM)
+                    .setNumHands(2)
+                    .setResultListener { result, _ -> deliver(result) }
+                    .setErrorListener { e -> Log.w(TAG, "model", e); failures++ }
+                    .build())
+                gpu = useGpu; failures = 0
+                return true
+            } catch (e: Throwable) {
+                Log.w(TAG, "hand model on ${if (useGpu) "GPU" else "CPU"}", e)
+            }
+        }
+        return false
+    }
+
+    fun read(picture: Bitmap, stamp: Long) {
+        if (failures > 5 && gpu) { gpu = false; open() }                            // the GPU gave up: carry on with the CPU
+        val m = model ?: return
+        aspect = picture.width.toFloat() / picture.height
+        try { m.detectAsync(BitmapImageBuilder(picture).build(), stamp) } catch (e: RuntimeException) { Log.w(TAG, "detect", e); failures++ }
+    }
+
+    fun close() { model?.close(); model = null }
+
+    private fun deliver(r: HandLandmarkerResult) {
+        val wide = aspect; val world = r.worldLandmarks()
+        val hands = r.landmarks().mapIndexedNotNull { i, lm ->
+            val joints = world.getOrNull(i) ?: return@mapIndexedNotNull null
+            val pts = FloatArray(lm.size * 2); for (k in lm.indices) { pts[k * 2] = 1f - lm[k].x(); pts[k * 2 + 1] = lm[k].y() }
+            val deep = FloatArray(joints.size * 3); for (k in joints.indices) { deep[k * 3] = joints[k].x(); deep[k * 3 + 1] = joints[k].y(); deep[k * 3 + 2] = joints[k].z() }
+            handOf(pts, deep, wide)
+        }
+        onHands(HandFrame(r.timestampMs(), wide, hands))
+    }
+
+    private companion object { const val TAG = "HandReader" }
+}

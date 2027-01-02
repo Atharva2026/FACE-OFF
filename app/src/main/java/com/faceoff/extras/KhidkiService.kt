@@ -24,7 +24,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import com.faceoff.FaceOffApp
 import com.faceoff.R
-import com.faceoff.core.Act
 import com.faceoff.core.BodyMove
 import com.faceoff.game.Khidki
 import com.faceoff.input.ShoutMic
@@ -44,12 +43,13 @@ class KhidkiService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (intent == null || intent.action == STOP) { stopSelf(); return START_NOT_STICKY }
-        if (begun) return START_NOT_STICKY
+        // Opened again from the setup screen, perhaps for another kind of game: then it needs other markers.
+        if (begun && isOpen) close()
         hears = BodyMove.SHOUT in game.khidki.controls.moves && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val kind = if (Build.VERSION.SDK_INT < 30) 0 else ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or (if (hears) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
         val started = runCatching { ServiceCompat.startForeground(this, 7, notification(), kind) }.onFailure { Log.w(TAG, "foreground", it) }.isSuccess
-        val taps = game.khidki.controls.map.values.any { it == Act.TAP || it == Act.DOUBLE }
-        if (!started || TapService.instance?.putUp(taps) != true) { stopSelf(); return START_NOT_STICKY }
+        if (!started || TapService.instance?.putUp(game.khidki.controls) != true) { stopSelf(); return START_NOT_STICKY }
+        if (begun) { ready(); return START_NOT_STICKY }
         begun = true; running = true; instance = this
         game.tracker.stop()
         game.tracker.onFrame = { f ->
@@ -57,27 +57,31 @@ class KhidkiService : LifecycleService() {
             k.frame(f, if (BodyMove.TAUGHT in k.controls.moves) f.seats.getOrNull(0)?.let { game.players[0].read(f.captureMs, it.shapes) } ?: 0f else 0f)
             TapService.instance?.redraw()
         }
+        game.tracker.onHands = { f -> game.khidki.hands(f); TapService.instance?.redraw() }
         game.khidki.send = { TapService.instance?.perform(it) }
         ContextCompat.registerReceiver(this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         game.diary.note(TAG, "window up, controls ${game.khidki.controls.encode()}, shout $hears")
-        open()
+        ready()
         return START_NOT_STICKY
     }
+
+    /** Joysticks differ from game to game, so there the window starts shut and the rings can be put in place first. */
+    private fun ready() { if (game.khidki.controls.sticks) close() else open() }
 
     fun toggle() { if (isOpen) close() else open() }
 
     private fun open() {
         game.khidki.open(); openedAt = SystemClock.elapsedRealtime()
-        game.tracker.start(this, 1)
+        game.tracker.start(this, 1, game.khidki.controls.sticks)
         if (hears) mic.start { at -> game.khidki.shout(at) }
-        TapService.instance?.run { markerMoves(false); redraw() }
+        TapService.instance?.run { playing(true); redraw() }
         main.removeCallbacks(watch); main.postDelayed(watch, 500)
     }
 
     private fun close(trouble: Boolean = false) {
         main.removeCallbacks(watch); mic.stop()
         game.tracker.stop(); game.khidki.close(trouble)
-        TapService.instance?.run { markerMoves(true); redraw() }
+        TapService.instance?.run { playing(false); redraw() }
     }
 
     /** Another app may take the camera. Then the shutters close, so that an open window always means it is watching. */
@@ -94,7 +98,7 @@ class KhidkiService : LifecycleService() {
         if (begun) {
             close(); runCatching { unregisterReceiver(screenOff) }
             TapService.instance?.takeDown()
-            game.khidki.send = null; game.tracker.onFrame = game::onFaces
+            game.khidki.send = null; game.tracker.onFrame = game::onFaces; game.tracker.onHands = { game.khidki.hands(it) }
             instance = null
             running = false                                    // last, because the practice screen takes the camera back on this
         }

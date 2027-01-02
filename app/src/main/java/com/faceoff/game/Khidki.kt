@@ -9,12 +9,15 @@ import com.faceoff.core.Act
 import com.faceoff.core.BodyMove
 import com.faceoff.core.Controls
 import com.faceoff.core.MoveBoard
+import com.faceoff.core.Side
+import com.faceoff.core.Sticks
 import com.faceoff.core.poseOf
 import com.faceoff.input.FaceFrame
+import com.faceoff.input.HandFrame
 import com.faceoff.input.SeatFace
 
 /**
- * Khidki, the window: body moves become swipes and taps. The practice screen and the floating window both run this same
+ * Khidki, the window: body moves become swipes and taps, and two fists hold the joysticks of a game that has them. The practice screen and the floating window both run this same
  * code, so what works in practice works in the game. Frames arrive on the camera's thread, shouts on the microphone's and
  * taps on the main one, so everything that changes the state takes turns.
  */
@@ -25,7 +28,7 @@ class Khidki(private val game: Game, context: Context) {
     private var kept by mutableStateOf(Controls.decode(prefs.getString("controls", null)))
     var controls: Controls
         get() = kept
-        @Synchronized set(c) { kept = c; prefs.edit().putString("controls", c.encode()).apply(); board = boardFor(c, board) }
+        @Synchronized set(c) { kept = c; sticks.reach = Sticks.reachOf(c.firm); prefs.edit().putString("controls", c.encode()).apply(); board = boardFor(c, board) }
 
     @Volatile var board = boardFor(kept, null); private set
     @Volatile var phase = Phase.CLOSED; private set
@@ -37,13 +40,33 @@ class Khidki(private val game: Game, context: Context) {
     @Volatile var lastFrameAt = 0L; private set
     /** Hands the action to the other game. Null while practising. */
     @Volatile var send: ((Act) -> Unit)? = null
+    private val sticks = Sticks().apply { reach = Sticks.reachOf(kept.firm) }
+    @Volatile private var brokeAt = 0L
     private var seenAt = 0L
     private var aspect = 0f
 
     private fun boardFor(c: Controls, from: MoveBoard?) = MoveBoard(c.moves, c.firm, game.players[0].settings, from)
 
-    @Synchronized fun open() { board = boardFor(kept, null); lastMove = null; lastAct = Act.NONE; lastActAt = 0; lastFrameAt = now(); seenAt = now(); phase = Phase.LEARNING }
-    @Synchronized fun close(trouble: Boolean = false) { phase = if (trouble) Phase.TROUBLE else Phase.CLOSED; face = null }
+    @Synchronized fun open() { sticks.reset(); brokeAt = 0; board = boardFor(kept, null); lastMove = null; lastAct = Act.NONE; lastActAt = 0; lastFrameAt = now(); seenAt = now(); phase = Phase.LEARNING }
+    @Synchronized fun close(trouble: Boolean = false) { phase = if (trouble) Phase.TROUBLE else Phase.CLOSED; face = null; sticks.reset() }
+    private val shut get() = phase == Phase.CLOSED || phase == Phase.TROUBLE
+
+    fun hands(f: HandFrame) {
+        if (shut || !kept.sticks) return
+        val before = Side.entries.map { hold(it) != null }
+        sticks.push(f.captureMs, f.aspect, f.hands)
+        for (s in Side.entries) if (!before[s.ordinal] && hold(s) != null && send != null)
+            game.diary.note("Khidki", "$s stick held, ${now() - f.captureMs} ms after it was seen, camera %.0f fps".format(game.tracker.stats.cameraFps))
+    }
+    /** How far a fist pushes its stick, from -1 to 1 each way. Null when it holds nothing. */
+    fun hold(side: Side): Pair<Float, Float>? = if (shut || !kept.sticks) null else sticks.hold(side, now())
+    /** Android dropped the touches, mostly because somebody touched the screen. */
+    fun letGo() { sticks.letGo(); brokeAt = now() }
+    /** What the hands should do next. Empty while both hold a stick. */
+    fun handWords(at: Long): String {
+        val held = Side.entries.map { hold(it) != null }; val seen = Side.entries.count { sticks.sees(it, now()) }
+        return when { held.all { it } -> ""; brokeAt > 0 && at - brokeAt < 2500 -> "Open, then close"; seen == 0 -> "Hold up your fists"; held.none { it } -> "Close your fists"; else -> "" }
+    }
 
     /** [taught] is the level of the movement learned in the race. */
     @Synchronized fun frame(f: FaceFrame, taught: Float) {

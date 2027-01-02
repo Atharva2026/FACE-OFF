@@ -43,37 +43,46 @@ class TrackerStats(val cameraFps: Float, val modelMs: Float, val delayMs: Float,
  */
 class FaceTracker(private val context: Context) {
     @Volatile var onFrame: ((FaceFrame) -> Unit)? = null
+    /** Hands, when [start] was asked for them. Runs on MediaPipe's thread too. */
+    @Volatile var onHands: ((HandFrame) -> Unit)? = null
     @Volatile var latest: FaceFrame? = null; private set
     @Volatile var stats = TrackerStats(0f, 0f, 0f, true); private set
     @Volatile var error: String? = null; private set
     @Volatile var running = false; private set
 
     private val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
-    private var executor: ExecutorService? = null
+    /** One thread for every run, so that the models of an old run are closed before the next ones open. */
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private var provider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
-    private var generation = 0                       // start() calls that finish after a stop() are ignored
+    @Volatile private var generation = 0                       // start() calls that finish after a stop() are ignored
 
     // Touched only on the camera executor.
     private var landmarker: FaceLandmarker? = null
+    private var handReader: HandReader? = null
     private var gpu = true
     private var lastStamp = 0L
     @Volatile private var failures = 0
     @Volatile private var seats = Seats(2)
     @Volatile private var seatCount = 2
+    private var withHands = false
     @Volatile private var aspect = 4f / 3f
     private var lastFrameAt = 0L
     private var lastHere = emptyList<Boolean>()
 
     /** Call on the main thread, with the camera permission already granted. */
-    fun start(owner: LifecycleOwner, players: Int) {
-        if (running && players == seatCount) return
+    fun start(owner: LifecycleOwner, players: Int, hands: Boolean = false) {
+        if (running && players == seatCount && hands == withHands) return
         stop()
+        withHands = hands
         running = true; error = null; failures = 0; gpu = true
         seatCount = players; seats = Seats(players)
         val mine = ++generation
-        val exec = Executors.newSingleThreadExecutor().also { executor = it }
-        exec.execute { openModel() }
+        executor.execute {
+            if (mine != generation) return@execute
+            openModel()
+            if (hands) { val reader = HandReader(context) { f -> if (running && mine == generation) onHands?.invoke(f) }; if (reader.open()) handReader = reader else fail("The hand model didn't load. Restart FaceOff and try again.") }
+        }
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             if (mine != generation) return@addListener
@@ -82,7 +91,7 @@ class FaceTracker(private val context: Context) {
                 val front = CameraSelector.DEFAULT_FRONT_CAMERA
                 if (!p.hasCamera(front)) { fail("This phone has no front camera FaceOff can use."); return@addListener }
                 val use = buildAnalysis(p.getCameraInfo(front).supportedFrameRateRanges)
-                use.setAnalyzer(exec, ::analyse)
+                use.setAnalyzer(executor, ::analyse)
                 p.unbindAll()
                 p.bindToLifecycle(owner, front, use)
                 analysis = use
@@ -98,8 +107,7 @@ class FaceTracker(private val context: Context) {
         running = false; latest = null
         analysis?.let { it.clearAnalyzer(); provider?.unbind(it) }
         analysis = null
-        executor?.let { e -> e.execute { landmarker?.close(); landmarker = null }; e.shutdown() }
-        executor = null
+        executor.execute { landmarker?.close(); landmarker = null; handReader?.close(); handReader = null }
     }
 
     /** Put everyone back in their starting seats, for a new pair of players. */
@@ -159,6 +167,7 @@ class FaceTracker(private val context: Context) {
             aspect = picture.width.toFloat() / picture.height                       // 4:3 on its side, 3:4 held upright
             try { model.detectAsync(BitmapImageBuilder(picture).build(), stamp) }
             catch (e: RuntimeException) { Log.w(TAG, "detect", e); failures++ }
+            handReader?.read(picture, stamp)
         }
     }
 

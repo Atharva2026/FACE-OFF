@@ -123,7 +123,7 @@ The page loads MediaPipe's code from the jsDelivr CDN, so it needs internet. The
 
 ## Khidki: play other games with your face
 
-Khidki means window. It floats over another game and turns your moves into swipes and taps. Open shutters mean the camera is on. Tap the window to shut it, which turns the camera off.
+Khidki means window. It floats over another game and turns your moves into swipes, taps or held joysticks. Open shutters mean the camera is on. Tap the window to shut it, which turns the camera off.
 
 | Move | Swipe games | One-tap games |
 |---|---|---|
@@ -134,11 +134,31 @@ Khidki means window. It floats over another game and turns your moves into swipe
 
 Tap the window at the bottom right of the start screen, practise the moves, then tap **Open the window**. The first time, Android asks you to switch on FaceOff under Accessibility. If it says the setting is restricted, open FaceOff's app info, tap the three dots, then **Allow restricted settings**. On vivo and iQOO phones, also allow high background power use for FaceOff in the battery settings.
 
-It suits swipe and one-tap games played offline. Joystick games won't work, because Android cancels the player's own finger whenever an app sends a swipe. Online games may not allow automatic input.
+Use it with offline games only. Online games may not allow automatic input, and some ban players for it.
+
+### Games with two joysticks
+
+For games like Mini Militia, choose **Joysticks**. Your hands stay in the air and nobody touches the screen.
+
+| Move | In the game |
+|---|---|
+| Close your left fist and move it | Pushes the left stick |
+| Close your right fist and move it | Pushes the right stick |
+| Open a hand | Lets go of that stick |
+| Open your mouth wide | Button 1 |
+| Raise your eyebrows | Button 2 |
+
+Practise first, then tap **Open the window** and open your game. Two rings and the button markers float over it. Drag each ring onto a joystick and tap it until it is as wide as the stick's circle. Drag the markers onto the buttons you want, then tap the window to start. Khidki remembers the places.
+
+Stand the phone up so that the camera sees both hands. The middle of a stick is wherever you closed your fist, and a few centimetres is a full push.
+
+Android drops an app's touches as soon as a real finger lands, so you can't mix your thumbs with Khidki. If that happens, open both hands and close them again. A hand that leaves the picture lets go by itself.
+
+This joins many short touches into one long one, which Android allows. Some phones or games may not accept it. Miniclip, which makes Mini Militia, forbids unauthorised third-party software, so stay away from online matches.
 
 Google's Project Gameface already moves a pointer on Android with the face, so don't call this a first.
 
-It has passed its automatic tests but has not been tried in a real game yet.
+It has passed its automatic tests but has not been tried in a real game yet. The hand tracking and the joysticks have not run on a phone at all.
 
 ## Testing with people
 
@@ -176,7 +196,7 @@ The one it was tested with is `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm` (
 | Infrared | Bina Taar sends remote control codes |
 | Nearby devices (Bluetooth) | Bina Taar acts as a keyboard for a laptop |
 | Notifications, camera and microphone service | Keeps Khidki running while another game is open |
-| Accessibility (you switch it on yourself) | Lets Khidki swipe and tap in another game. It reads nothing from the screen |
+| Accessibility (you switch it on yourself) | Lets Khidki swipe, tap and hold joysticks in another game. It reads nothing from the screen |
 
 MediaPipe's usage-reporting services are removed in the manifest.
 
@@ -187,7 +207,7 @@ The libraries also add a few background-work permissions of their own (network s
 | Folder | What is in it |
 |---|---|
 | `core/` | Race rules, detector, tuner and movement learner. Plain Kotlin, no Android |
-| `input/` | Camera, face tracking, QR reading, photos and microphone |
+| `input/` | Camera, face and hand tracking, QR reading, photos and microphone |
 | `game/` | Screen flow and the live race |
 | `replay/` | Saved races and test numbers |
 | `voice/` | Commentary, sound effects and the language model |
@@ -197,5 +217,7 @@ The libraries also add a few background-work permissions of their own (network s
 These are inside `app/src/main/java/com/faceoff/`. The web page is in `web/`.
 
 `FaceOffCore.kt` is the original file with a package line added. `FaceOffLab.kt` also has a few values made public so the app can save a taught movement.
+
+The face and hand models are Google's MediaPipe Face Landmarker and Hand Landmarker.
 
 The fonts are Shrikhand and Baloo 2, under the SIL Open Font License. The licences are in `docs/licenses/`.

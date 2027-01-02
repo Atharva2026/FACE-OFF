@@ -26,7 +26,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.faceoff.FaceOffApp
 import com.faceoff.MainActivity
+import com.faceoff.core.Act
 import com.faceoff.core.Area
+import com.faceoff.core.Side
+import com.faceoff.core.clearOf
 import com.faceoff.game.Khidki.Phase
 import com.faceoff.ui.Align
 import com.faceoff.ui.Art
@@ -59,6 +62,12 @@ abstract class Floating(private val service: AccessibilityService, private val s
     fun attach() { place(); wm.addView(this, lp) }
     fun detach() { runCatching { wm.removeView(this) } }
 
+    /** Steps aside when one of the [spots] is under it. */
+    fun keepOff(spots: List<Pair<Float, Float>>) {
+        val (w, h) = screen(); val now = area
+        clearOf(now, spots, w, h, 12 * dp)?.let { (x, y) -> lp.x += (x - now.left).toInt(); lp.y += (y - now.top).toInt(); update() }
+    }
+
     private fun side() = screen().let { (w, h) -> if (w > h) "wide" else "tall" }
     /** Back to where it was put on a screen this way up. */
     private fun place() {
@@ -78,10 +87,12 @@ abstract class Floating(private val service: AccessibilityService, private val s
                 if (!dragging && hypot(e.rawX - downX, e.rawY - downY) > slop) dragging = true
                 if (dragging) { lp.x = atX + (e.rawX - downX).toInt(); lp.y = atY + (e.rawY - downY).toInt(); update() }
             }
-            MotionEvent.ACTION_UP -> if (dragging) { val (w, h) = screen(); val s = side(); prefs.edit().putFloat("$key.$s.x", lp.x / (w - lp.width).coerceAtLeast(1f)).putFloat("$key.$s.y", lp.y / (h - lp.height).coerceAtLeast(1f)).apply() } else { tapped(e.x, e.y) }
+            MotionEvent.ACTION_UP -> if (dragging) save() else tapped(e.x, e.y)
         }
         return true
     }
+
+    protected fun save() { val (w, h) = screen(); val s = side(); prefs.edit().putFloat("$key.$s.x", lp.x / (w - lp.width).coerceAtLeast(1f)).putFloat("$key.$s.y", lp.y / (h - lp.height).coerceAtLeast(1f)).apply() }
 
     private val scope = CanvasDrawScope()
     override fun onDraw(c: android.graphics.Canvas) = scope.draw(Density(dp), LayoutDirection.Ltr, Canvas(c), Size(width.toFloat(), height.toFloat())) { paint() }
@@ -114,7 +125,8 @@ class KhidkiWindow(private val service: AccessibilityService, screen: () -> Pair
         val flash = if (k.lastActAt == 0L) 0f else 1f - (now - k.lastActAt) / FLASH_MS
         val face = k.face
         khidki(Rect(4.dp.toPx(), 2.dp.toPx(), size.width - 4.dp.toPx(), 96.dp.toPx()), swing, k.lastAct, flash) { r -> if (face != null) with(masks) { mask(face, r.inflate(r.width * 0.16f), Paints.Rani, flash.coerceIn(0f, 1f)) } else with(masks) { emptyMask(r, Paints.Milk) } }
-        val words = when (phase) { Phase.LEARNING -> "Sit normally ${(k.board.restLeftMs + 999) / 1000}"; Phase.NO_FACE -> "Come closer"; Phase.TROUBLE -> "Camera is busy"; Phase.CLOSED -> "Camera off"; Phase.WATCHING -> "" }
+        val words = when (phase) { Phase.LEARNING -> "Sit normally ${(k.board.restLeftMs + 999) / 1000}"; Phase.NO_FACE -> "Come closer"; Phase.TROUBLE -> "Camera is busy"; Phase.CLOSED -> if (k.controls.sticks) "Tap to play" else "Camera off"; Phase.WATCHING -> "" }
+            .let { if (k.controls.sticks && !shut) k.handWords(now) else it }
         if (words.isNotEmpty()) plate(words)
         if (shut) { button(0, "Setup", Paints.Cobalt); button(1, "Stop", Paints.Vermilion) }
         val now2 = "FaceOff window, " + when (phase) { Phase.WATCHING -> "watching"; Phase.LEARNING -> "learning how you sit"; Phase.NO_FACE -> "no face in view"; Phase.TROUBLE -> "camera is busy"; Phase.CLOSED -> "closed" }
@@ -138,11 +150,10 @@ class KhidkiWindow(private val service: AccessibilityService, screen: () -> Pair
     private companion object { const val W = 112f; const val WINDOW_H = 118f; const val OPEN_H = 118f; const val SHUT_H = 168f; const val FLASH_MS = 260f }
 }
 
-/** Shows where taps land. */
+/** Something that stands on a control of the other game. It can be dragged while the window is shut, and lets touches through while it is open. */
 @SuppressLint("ViewConstructor")
-class TapMarker(service: AccessibilityService, screen: () -> Pair<Float, Float>) : Floating(service, screen, "marker", 56f, 56f, 0.5f to 0.6f) {
-    init { contentDescription = "Tap marker. Close the window to drag it." }
-    private var loose = false
+abstract class Marker(service: AccessibilityService, screen: () -> Pair<Float, Float>, key: String, sizeDp: Float, home: Pair<Float, Float>) : Floating(service, screen, key, sizeDp, sizeDp, home) {
+    protected var loose = false; private set
     val spot: Pair<Float, Float> get() = area.let { (it.left + it.right) / 2 to (it.top + it.bottom) / 2 }
     override fun tapped(x: Float, y: Float) = Unit
 
@@ -151,10 +162,65 @@ class TapMarker(service: AccessibilityService, screen: () -> Pair<Float, Float>)
         lp.flags = if (on) lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv() else lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         update(); invalidate()
     }
+}
+
+/** Shows where taps land. */
+@SuppressLint("ViewConstructor")
+class TapMarker(service: AccessibilityService, screen: () -> Pair<Float, Float>) : Marker(service, screen, "marker", 56f, 0.5f to 0.6f) {
+    init { contentDescription = "Tap marker. Close the window to drag it." }
 
     override fun DrawScope.paint() {
         val r = size.minDimension / 2
         drawCircle(Paints.Rani.copy(alpha = if (loose) 0.75f else 0.18f), r * 0.82f); drawCircle(Paints.Ink.copy(alpha = if (loose) 1f else 0.45f), r * 0.86f, style = Stroke(r * 0.1f))
         drawCircle(Paints.Milk.copy(alpha = if (loose) 1f else 0.6f), r * 0.16f)
+    }
+}
+
+/** Stands on one joystick of the other game. Its edge is as far as the stick goes. Tap it to change the size. */
+@SuppressLint("ViewConstructor")
+class StickRing(private val service: AccessibilityService, screen: () -> Pair<Float, Float>, val side: Side) :
+    Marker(service, screen, "stick.$side", sizeOf(service, side), if (side == Side.LEFT) 0.05f to 0.92f else 0.95f to 0.92f) {
+    private val game = (service.application as FaceOffApp).game
+    private val art = Art(service)
+    val radius: Float get() = lp.width / 2f
+    init { contentDescription = (if (side == Side.LEFT) "Left" else "Right") + " stick ring. Close the window to drag it. Tap to change its size." }
+
+    override fun tapped(x: Float, y: Float) {
+        val next = SIZES[(SIZES.indexOf(sizeOf(service, side)) + 1) % SIZES.size]
+        service.getSharedPreferences("khidki", Context.MODE_PRIVATE).edit().putFloat("stick.$side.size", next).apply()
+        val grow = (next * dp).toInt() - lp.width
+        lp.width += grow; lp.height += grow; lp.x -= grow / 2; lp.y -= grow / 2
+        update(); save(); invalidate()
+    }
+
+    override fun DrawScope.paint() {
+        val r = size.minDimension / 2; val color = if (side == Side.LEFT) Paints.Marigold else Paints.Rani
+        if (loose) {
+            drawCircle(color.copy(alpha = 0.5f), r * 0.96f); drawCircle(Paints.Ink, r * 0.96f, style = Stroke(r * 0.07f)); drawCircle(Paints.Milk, r * 0.96f, style = Stroke(r * 0.03f))
+            with(art) {
+                note(if (side == Side.LEFT) "Left fist" else "Right fist", center.x, center.y + 2.dp.toPx(), 19.dp.toPx(), Paints.Milk, Align.CENTER, Paints.Ink)
+                note("Tap to resize", center.x, center.y + 20.dp.toPx(), 14.dp.toPx(), Paints.Milk, Align.CENTER, Paints.Ink)
+            }
+            return
+        }
+        val hold = game.khidki.hold(side)
+        drawCircle(Paints.Milk.copy(alpha = if (hold == null) 0.35f else 0.7f), r * 0.96f, style = Stroke(r * 0.03f))
+        if (hold != null) { val at = center + Offset(hold.first, hold.second) * (r * 0.84f); drawCircle(color.copy(alpha = 0.7f), r * 0.12f, at); drawCircle(Paints.Milk.copy(alpha = 0.8f), r * 0.12f, at, style = Stroke(r * 0.03f)) }
+    }
+
+    private companion object {
+        val SIZES = listOf(110f, 140f, 170f, 200f)
+        fun sizeOf(c: Context, side: Side) = c.getSharedPreferences("khidki", Context.MODE_PRIVATE).getFloat("stick.$side.size", 140f).let { if (it in SIZES) it else 140f }
+    }
+}
+
+/** Stands on one button of the other game. The dots say which one it is. */
+@SuppressLint("ViewConstructor")
+class ButtonMarker(service: AccessibilityService, screen: () -> Pair<Float, Float>, val act: Act) :
+    Marker(service, screen, "button.$act", 52f, when (act) { Act.ONE -> 0.9f to 0.3f; Act.TWO -> 0.78f to 0.3f; else -> 0.66f to 0.3f }) {
+    init { contentDescription = "${act.label} marker. Close the window to drag it." }
+    override fun DrawScope.paint() {
+        val a = if (loose) 1f else 0.4f; if (alpha != a) alpha = a
+        arrow(act, center, size.minDimension * 0.46f, Paints.Cobalt, 1.dp.toPx())
     }
 }

@@ -40,18 +40,17 @@ import com.faceoff.core.Act
 import com.faceoff.core.BodyMove
 import com.faceoff.core.Controls
 import com.faceoff.core.Firm
+import com.faceoff.core.Side
 import com.faceoff.extras.KhidkiService
 import com.faceoff.extras.TapService
 import com.faceoff.game.Game
 import com.faceoff.game.Khidki
 import com.faceoff.game.Screen
 
-private val SWIPING = setOf(Act.LEFT, Act.RIGHT, Act.UP, Act.DOWN)
-
 /** Practise the moves here, choose what they do, then open the window over another game. */
 @Composable
 fun KhidkiScreen(game: Game) {
-    PermissionGate(Manifest.permission.CAMERA, "Turn on the camera", "Khidki watches your head and face, and plays your game with them. No picture is saved, shown or sent anywhere.",
+    PermissionGate(Manifest.permission.CAMERA, "Turn on the camera", "Khidki watches your head, face and hands, and plays your game with them. No picture is saved, shown or sent anywhere.",
         "Use the camera", "Back", { game.go(Screen.ATTRACT) }) { Workshop(game) }
 }
 
@@ -60,13 +59,16 @@ private fun Workshop(game: Game) {
     val k = game.khidki; val owner = LocalLifecycleOwner.current; val masks = remember { MaskPainter() }
     var frame by remember { mutableLongStateOf(0L) }
     var line by remember { mutableStateOf("") }; var problem by remember { mutableStateOf<String?>(null) }
-    val floating = KhidkiService.running; val swipes = k.controls.map.values.any { it in SWIPING }
+    val floating = KhidkiService.running; val sticks = k.controls.sticks; val taps = !sticks && k.controls.map.values.none { it in listOf(Act.LEFT, Act.RIGHT, Act.UP, Act.DOWN) }
     // The floating window gives the camera back only once it is down.
-    LaunchedEffect(floating) { if (!floating) { k.open(); game.tracker.start(owner, 1) } }
+    LaunchedEffect(floating, sticks) { if (!floating) { k.open(); game.tracker.start(owner, 1, sticks) } }
     LaunchedEffect(Unit) {
         while (true) withFrameNanos {
             frame = it; problem = game.tracker.error
             line = when {
+                KhidkiService.running -> "The window is up, so the camera is off here"
+                k.controls.sticks && k.lastActAt > 0 && SystemClock.elapsedRealtime() - k.lastActAt < 900 -> k.lastAct.label + "!"
+                k.controls.sticks -> k.handWords(SystemClock.elapsedRealtime()).ifEmpty { if (Side.entries.all { k.hold(it) != null }) "Both sticks held" else "One stick held" }
                 k.phase == Khidki.Phase.NO_FACE -> "Come into view"
                 k.phase == Khidki.Phase.LEARNING -> "Sit normally and look at the phone"
                 k.lastActAt > 0 && SystemClock.elapsedRealtime() - k.lastActAt < 1400 -> k.lastAct.label + "!"
@@ -78,24 +80,27 @@ private fun Workshop(game: Game) {
         Row(Modifier.fillMaxSize().safe(), Arrangement.spacedBy(20.dp)) {
             Column(Modifier.weight(0.36f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Sign("Khidki", size = 38.sp, color = Paints.Marigold)
-                Canvas(Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = "You, in the window" }) {
+                Canvas(Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = if (sticks) "You, in the window, with your two sticks" else "You, in the window" }) {
                     frame
                     val face = k.face; val flash = if (k.lastActAt == 0L) 0f else 1f - (SystemClock.elapsedRealtime() - k.lastActAt) / 500f
-                    khidki(Rect(Offset.Zero, size), if (face == null) 0.5f else 1f, k.lastAct, flash) { r -> with(masks) { if (face != null) mask(face, r.inflate(r.width * 0.12f), Paints.Rani, flash.coerceIn(0f, 1f)) else emptyMask(r, Paints.Milk) } }
+                    val window = Rect(0f, 0f, size.width, if (sticks) size.height * 0.5f else size.height)
+                    if (sticks) for (s in Side.entries) airStick(Offset(size.width * (if (s == Side.LEFT) 0.25f else 0.75f), size.height * 0.76f), minOf(size.width * 0.22f, size.height * 0.22f), k.hold(s), if (s == Side.LEFT) Paints.Marigold else Paints.Rani)
+                    khidki(window, if (face == null) 0.5f else 1f, k.lastAct, flash) { r -> with(masks) { if (face != null) mask(face, r.inflate(r.width * 0.12f), Paints.Rani, flash.coerceIn(0f, 1f)) else emptyMask(r, Paints.Milk) } }
                 }
                 Panel(Modifier.padding(top = 8.dp).fillMaxWidth(), band = null, pad = 8.dp) { Txt(problem ?: line, Modifier.fillMaxWidth(), bold = true, size = 17.sp, align = TextAlign.Center) }
             }
             Column(Modifier.weight(0.64f).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Kind("Swipe games", "Like Subway Surfers", swipes) { k.controls = Controls.SWIPES.copy(firm = k.controls.firm) }
-                    Kind("One-tap games", "Like Dino", !swipes) { k.controls = Controls.ONE_TAP.copy(firm = k.controls.firm) }
+                    Kind("Swipe", "Subway Surfers", !sticks && !taps) { k.controls = Controls.SWIPES.copy(firm = k.controls.firm) }
+                    Kind("One tap", "Dino", taps) { k.controls = Controls.ONE_TAP.copy(firm = k.controls.firm) }
+                    Kind("Joysticks", "Mini Militia", sticks) { k.controls = Controls.STICKS.copy(firm = k.controls.firm) }
                     Spacer(Modifier.weight(1f))
                     PlateButton("Done", size = 18.sp, slim = true) { game.go(Screen.ATTRACT) }
                 }
                 Panel(Modifier.padding(top = 10.dp).weight(1f).fillMaxWidth(), band = null, pad = 10.dp) { Moves(game) { frame } }
                 Row(Modifier.padding(top = 10.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Txt("Use it with offline games. Online games may not allow it.", Modifier.weight(1f), size = 14.sp, color = Paints.Milk)
-                    if (problem != null) PlateButton("Try again", size = 20.sp) { game.tracker.stop(); game.tracker.start(owner, 1) } else NextStep(k)
+                    val hint = if (sticks) "In the game, drag the rings onto its sticks, then tap the window. Offline games only." else "Use it with offline games. Online games may not allow it."
+                    if (problem != null) { Spacer(Modifier.weight(1f)); PlateButton("Try again", size = 20.sp) { game.tracker.stop(); game.tracker.start(owner, 1, sticks) } } else NextStep(k, hint)
                 }
             }
         }
@@ -115,11 +120,15 @@ private fun Moves(game: Game, frame: () -> Long) {
     val k = game.khidki; val c = k.controls; var more by remember { mutableStateOf(false) }
     val taught = remember { game.gestures.load(0)?.first }
     val steer = if (c.byBody) listOf(BodyMove.LEAN_LEFT, BodyMove.LEAN_RIGHT) else listOf(BodyMove.TILT_LEFT, BodyMove.TILT_RIGHT)
-    val extra = listOfNotNull(BodyMove.POUT, BodyMove.SMILE, BodyMove.TAUGHT.takeIf { taught != null })
+    val extra = (if (c.sticks) listOf(BodyMove.TILT_LEFT, BodyMove.TILT_RIGHT) else emptyList()) + listOfNotNull(BodyMove.POUT, BodyMove.SMILE, BodyMove.TAUGHT.takeIf { taught != null })
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-        for (m in steer + BodyMove.BROWS + BodyMove.MOUTH + BodyMove.SHOUT + extra.filter { more || (c.map[it] ?: Act.NONE) != Act.NONE }) key(m) {
+        if (c.sticks) {
+            Txt("Close a fist to grab a stick. Move it to push. Open your hand to let go.", bold = true, size = 17.sp)
+            Txt("In most shooting games the left stick moves and the right one aims and shoots.", size = 15.sp)
+        }
+        for (m in (if (c.sticks) emptyList() else steer) + BodyMove.BROWS + BodyMove.MOUTH + BodyMove.SHOUT + extra.filter { more || (c.map[it] ?: Act.NONE) != Act.NONE }) key(m) {
             val act = c.map[m] ?: Act.NONE; val say = if (m == BodyMove.TAUGHT) "Your own move: $taught" else m.say
-            val next = { k.controls = k.controls.set(m, Act.entries[(act.ordinal + 1) % Act.entries.size]) }
+            val next = { k.controls = k.controls.set(m, c.acts[(c.acts.indexOf(act) + 1) % c.acts.size]) }
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = next).clearAndSetSemantics { contentDescription = "$say, ${act.label}"; role = Role.Button; onClick("Change") { next(); true } }.drawBehind {
                 frame(); val v = if (k.phase == Khidki.Phase.WATCHING) (k.board.level(m) / c.firm.on).coerceIn(0f, 1f) else 0f
                 drawRect(Paints.Ink.copy(alpha = 0.08f)); if (v > 0.02f) drawRect(if (v >= 1f) Paints.Marigold else Paints.Marigold.copy(alpha = 0.45f), size = Size(size.width * v, size.height))
@@ -130,7 +139,7 @@ private fun Moves(game: Game, frame: () -> Long) {
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            TextButton(if (c.byBody) "Steer with: body" else "Steer with: head") { k.controls = k.controls.steer(!k.controls.byBody) }
+            if (!c.sticks) TextButton(if (c.byBody) "Steer with: body" else "Steer with: head") { k.controls = k.controls.steer(!k.controls.byBody) }
             TextButton("Feel: ${c.firm.label}") { k.controls = k.controls.copy(firm = Firm.entries[(c.firm.ordinal + 1) % Firm.entries.size]) }
             if (!more) TextButton("More moves") { more = true }
         }
@@ -138,9 +147,17 @@ private fun Moves(game: Game, frame: () -> Long) {
     }
 }
 
-/** One button. It always says the one thing that is left to do. */
+/** A joystick that a fist holds in the air. [hold] is null while nobody has it. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.airStick(at: Offset, r: Float, hold: Pair<Float, Float>?, color: androidx.compose.ui.graphics.Color) {
+    val line = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx())
+    drawCircle(Paints.Milk.copy(alpha = if (hold == null) 0.25f else 0.9f), r, at); drawCircle(Paints.Ink, r, at, style = line)
+    val knob = at + (if (hold == null) Offset.Zero else Offset(hold.first, hold.second) * (r * 0.66f))
+    drawCircle(if (hold == null) color.copy(alpha = 0.45f) else color, r * 0.38f, knob); drawCircle(Paints.Ink, r * 0.38f, knob, style = line)
+}
+
+/** One button that always says the one thing that is left to do, and one note beside it. */
 @Composable
-private fun NextStep(k: Khidki) {
+private fun RowScope.NextStep(k: Khidki, hint: String) {
     val context = LocalContext.current
     fun has(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
     var asked by remember { mutableStateOf(false) }
@@ -153,16 +170,12 @@ private fun NextStep(k: Khidki) {
     }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asked = true }
     val notes = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { open() }      // it works without the notification too
+    Txt(when { !TapService.connected -> "If Android says it's restricted: FaceOff's app info, three dots, Allow restricted settings."; stuck -> "The window didn't open. Switch FaceOff off and on in Accessibility, then try again."; else -> hint },
+        Modifier.weight(1f), size = 14.sp, color = Paints.Milk)
     when {
         BodyMove.SHOUT in k.controls.moves && !asked && !has(Manifest.permission.RECORD_AUDIO) -> PlateButton("Let it hear a shout", color = Paints.Cobalt, size = 20.sp) { mic.launch(Manifest.permission.RECORD_AUDIO) }
-        !TapService.connected -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Txt("If Android says it's restricted: FaceOff's app info, three dots, Allow restricted settings.", Modifier.widthIn(max = 210.dp), size = 14.sp, color = Paints.Milk)
-            PlateButton("Switch on in Accessibility", color = Paints.Cobalt, size = 18.sp) { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        }
-        else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (stuck) Txt("The window didn't open. Switch FaceOff off and on in Accessibility, then try again.", Modifier.widthIn(max = 230.dp), size = 14.sp, color = Paints.Milk)
-            PlateButton("Open the window", color = Paints.Rani, size = 23.sp) { if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) notes.launch(Manifest.permission.POST_NOTIFICATIONS) else open() }
-        }
+        !TapService.connected -> PlateButton("Switch on in Accessibility", color = Paints.Cobalt, size = 18.sp) { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        else -> PlateButton("Open the window", color = Paints.Rani, size = 23.sp) { if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) notes.launch(Manifest.permission.POST_NOTIFICATIONS) else open() }
     }
 }
 

@@ -53,11 +53,16 @@ private fun DrawScope.shutter(hinge: Float, hole: Rect, inward: Float, open: Flo
     drawPath(leaf, Paints.Ink, style = ink)
 }
 
-/** An arrow for a swipe, rings for a tap. */
+/** An arrow for a swipe, rings for a tap, and a disc with one, two or three dots for a button. */
 fun DrawScope.arrow(act: Act, at: Offset, r: Float, color: Color, outline: Float) {
     if (act == Act.NONE) return
     if (act == Act.TAP || act == Act.DOUBLE) {
         for (k in if (act == Act.DOUBLE) listOf(1f, 0.5f) else listOf(0.62f)) { drawCircle(Paints.Ink, r * k, at, style = Stroke(r * 0.2f + outline * 2)); drawCircle(color, r * k, at, style = Stroke(r * 0.2f)) }
+        return
+    }
+    if (act.button > 0) {
+        drawCircle(Paints.Ink, r + outline, at); drawCircle(color, r, at)
+        for (i in 0 until act.button) { val x = (i - (act.button - 1) / 2f) * r * 0.55f; drawCircle(Paints.Milk, r * 0.2f, at + Offset(x, 0f)) }
         return
     }
     val turn = when (act) { Act.LEFT -> 180f; Act.UP -> -90f; Act.DOWN -> 90f; else -> 0f }
